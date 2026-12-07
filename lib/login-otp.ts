@@ -4,8 +4,10 @@ import { getJwtSecretBytes } from "@/lib/env";
 
 export type OtpRole = "customer" | "admin";
 
+export type OtpPurpose = "login_otp" | "password_reset";
+
 export type OtpChallengePayload = {
-  purpose: "login_otp";
+  purpose: OtpPurpose;
   role: OtpRole;
   email: string;
   customerId?: number;
@@ -38,9 +40,10 @@ export async function createLoginOtpChallenge(input: {
   customerId?: number;
   phone?: string | null;
   otp: string;
+  purpose?: OtpPurpose;
 }): Promise<string> {
   const builder = new SignJWT({
-    purpose: "login_otp",
+    purpose: input.purpose || "login_otp",
     role: input.role,
     email: input.email.toLowerCase(),
     customerId: input.customerId,
@@ -55,11 +58,12 @@ export async function createLoginOtpChallenge(input: {
 }
 
 export async function readLoginOtpChallenge(
-  token: string
+  token: string,
+  expectedPurpose: OtpPurpose = "login_otp"
 ): Promise<OtpChallengePayload | null> {
   try {
     const { payload } = await jwtVerify(token, getJwtSecretBytes());
-    if (payload.purpose !== "login_otp") return null;
+    if (payload.purpose !== expectedPurpose) return null;
     const role = payload.role;
     const email = typeof payload.email === "string" ? payload.email : null;
     const otpHash = typeof payload.otpHash === "string" ? payload.otpHash : null;
@@ -72,7 +76,7 @@ export async function readLoginOtpChallenge(
         : Number(payload.customerId);
     const phone = typeof payload.phone === "string" ? payload.phone : undefined;
     return {
-      purpose: "login_otp",
+      purpose: expectedPurpose,
       role,
       email,
       otpHash,

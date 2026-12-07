@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState } from "react";
 
 type Mode = "login" | "register";
-type LoginStep = "credentials" | "otp";
+type LoginStep = "credentials" | "otp" | "forgot" | "reset";
 
 function MailIcon({ className }: { className?: string }) {
   return (
@@ -151,13 +151,20 @@ export default function AuthForm({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<LoginStep>("credentials");
   const [otp, setOtp] = useState("");
   const [otpState, setOtpState] = useState<OtpState | null>(null);
+  const [resetChallenge, setResetChallenge] = useState<string | null>(null);
+  const [resetEmailMasked, setResetEmailMasked] = useState("");
+  const [resetOtpDelivery, setResetOtpDelivery] = useState<
+    "email" | "console" | null
+  >(null);
 
   function finishLogin(role: "customer" | "admin") {
     if (role === "admin") {
@@ -319,6 +326,325 @@ export default function AuthForm({
     } finally {
       setLoading(false);
     }
+  }
+
+  async function onSubmitForgot(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setInfo("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/customer/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(
+          (data && typeof data.error === "string" && data.error) ||
+            "Could not send reset code"
+        );
+      }
+      if (data?.challenge) {
+        setResetChallenge(data.challenge);
+        setResetEmailMasked(data.emailMasked || email);
+        setResetOtpDelivery(
+          data.otpDelivery === "console" ? "console" : "email"
+        );
+        setOtp("");
+        setPassword("");
+        setConfirmPassword("");
+        setStep("reset");
+        setInfo("Enter the code from your email, then choose a new password.");
+      } else {
+        setInfo(
+          (data && typeof data.message === "string" && data.message) ||
+            "If that email is registered, a reset code has been sent."
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function onSubmitReset(e: FormEvent) {
+    e.preventDefault();
+    if (!resetChallenge) return;
+    setError("");
+    setInfo("");
+    if (password !== confirmPassword) {
+      setError("Passwords do not match");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/customer/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challenge: resetChallenge,
+          otp: otp.trim(),
+          password,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(
+          (data && typeof data.error === "string" && data.error) ||
+            "Could not reset password"
+        );
+      }
+      setResetChallenge(null);
+      setOtp("");
+      setConfirmPassword("");
+      setPassword("");
+      setStep("credentials");
+      setInfo("Password updated. Sign in with your new password.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resendResetCode() {
+    setError("");
+    setInfo("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/customer/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(
+          (data && typeof data.error === "string" && data.error) ||
+            "Could not resend code"
+        );
+      }
+      if (data?.challenge) {
+        setResetChallenge(data.challenge);
+        setResetEmailMasked(data.emailMasked || email);
+        setResetOtpDelivery(
+          data.otpDelivery === "console" ? "console" : "email"
+        );
+        setOtp("");
+        setInfo("A new reset code was sent.");
+      } else {
+        setInfo(
+          (data && typeof data.message === "string" && data.message) ||
+            "If that email is registered, a reset code has been sent."
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (mode === "login" && step === "forgot") {
+    return (
+      <form onSubmit={onSubmitForgot} className="w-full space-y-5">
+        <div className="space-y-1">
+          <h2 className="text-lg text-white">Reset password</h2>
+          <p className="text-sm text-white/65">
+            Enter your account email. We will send a 6-digit code if it is
+            registered.
+          </p>
+        </div>
+
+        <label className="block space-y-2">
+          <span className="flex items-center gap-2 text-[10px] tracking-[0.2em] uppercase text-white/45">
+            <MailIcon className="h-3.5 w-3.5 text-[#E5A93C]" />
+            Email
+          </span>
+          <input
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@email.com"
+            className={fieldClass}
+          />
+        </label>
+
+        {error && (
+          <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+            {error}
+          </p>
+        )}
+        {info && !error && (
+          <p className="rounded-lg border border-[#E5A93C]/35 bg-[#E5A93C]/10 px-3 py-2 text-sm text-[#E5A93C]">
+            {info}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="group flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#E5A93C] to-[#d4922a] px-4 py-3.5 text-[11px] tracking-[0.22em] uppercase text-black transition hover:brightness-110 disabled:opacity-60"
+        >
+          {loading ? "Sending…" : "Send reset code"}
+          {!loading && (
+            <ArrowIcon className="h-4 w-4 transition group-hover:translate-x-0.5" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setStep("credentials");
+            setError("");
+            setInfo("");
+          }}
+          className="w-full text-center text-sm text-white/45 transition hover:text-white"
+        >
+          ← Back to sign in
+        </button>
+      </form>
+    );
+  }
+
+  if (mode === "login" && step === "reset" && resetChallenge) {
+    return (
+      <form onSubmit={onSubmitReset} className="w-full space-y-5">
+        <div className="space-y-1">
+          <h2 className="text-lg text-white">Choose a new password</h2>
+          <p className="text-sm text-white/65">
+            Code sent to <span className="text-white">{resetEmailMasked}</span>.
+          </p>
+        </div>
+
+        {resetOtpDelivery === "console" && (
+          <p className="rounded-lg border border-[#E5A93C]/35 bg-[#E5A93C]/10 px-3 py-2 text-xs text-[#E5A93C]">
+            Email is in test mode — the code was printed in the server terminal (
+            <code className="text-white/80">[email:dev-fallback]</code>).
+          </p>
+        )}
+
+        <label className="block space-y-2">
+          <span className="text-[10px] tracking-[0.2em] uppercase text-white/45">
+            Reset code
+          </span>
+          <input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="\d{6}"
+            maxLength={6}
+            required
+            value={otp}
+            onChange={(e) =>
+              setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+            }
+            placeholder="000000"
+            className={`${fieldClass} tracking-[0.35em]`}
+          />
+        </label>
+
+        <label className="block space-y-2">
+          <span className="flex items-center gap-2 text-[10px] tracking-[0.2em] uppercase text-white/45">
+            <LockIcon className="h-3.5 w-3.5 text-[#E5A93C]" />
+            New password
+          </span>
+          <div className="relative">
+            <input
+              type={showPassword ? "text" : "password"}
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 8 characters"
+              className={`${fieldClass} pr-11`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-white/30 transition hover:text-white"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? (
+                <EyeOffIcon className="h-4.5 w-4.5" />
+              ) : (
+                <EyeIcon className="h-4.5 w-4.5" />
+              )}
+            </button>
+          </div>
+        </label>
+
+        <label className="block space-y-2">
+          <span className="flex items-center gap-2 text-[10px] tracking-[0.2em] uppercase text-white/45">
+            <LockIcon className="h-3.5 w-3.5 text-[#E5A93C]" />
+            Confirm password
+          </span>
+          <input
+            type={showPassword ? "text" : "password"}
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Repeat new password"
+            className={fieldClass}
+          />
+        </label>
+
+        {error && (
+          <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+            {error}
+          </p>
+        )}
+        {info && !error && (
+          <p className="rounded-lg border border-[#E5A93C]/35 bg-[#E5A93C]/10 px-3 py-2 text-sm text-[#E5A93C]">
+            {info}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading || otp.length !== 6}
+          className="group flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#E5A93C] to-[#d4922a] px-4 py-3.5 text-[11px] tracking-[0.22em] uppercase text-black transition hover:brightness-110 disabled:opacity-60"
+        >
+          {loading ? "Updating…" : "Update password"}
+          {!loading && (
+            <ArrowIcon className="h-4 w-4 transition group-hover:translate-x-0.5" />
+          )}
+        </button>
+
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <button
+            type="button"
+            onClick={() => {
+              setStep("forgot");
+              setResetChallenge(null);
+              setOtp("");
+              setPassword("");
+              setConfirmPassword("");
+              setError("");
+              setInfo("");
+            }}
+            className="text-white/45 transition hover:text-white"
+          >
+            ← Back
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={resendResetCode}
+            className="text-[#E5A93C] transition hover:text-[#f0bf5f] disabled:opacity-50"
+          >
+            Resend code
+          </button>
+        </div>
+      </form>
+    );
   }
 
   if (mode === "login" && step === "otp" && otpState) {
@@ -521,18 +847,30 @@ export default function AuthForm({
             />
             Remember me
           </label>
-          <Link
-            href="/contact"
-            className="text-[#D9A24D] transition hover:text-[#E5A93C]"
+          <button
+            type="button"
+            onClick={() => {
+              setStep("forgot");
+              setError("");
+              setInfo("");
+              setOtp("");
+              setResetChallenge(null);
+            }}
+            className="text-[#D9A24D] transition hover:text-[#E5A93C] hover:underline"
           >
             Forgot password?
-          </Link>
+          </button>
         </div>
       )}
 
       {(error || googleError) && (
         <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
           {error || googleError}
+        </p>
+      )}
+      {info && !error && !googleError && (
+        <p className="rounded-lg border border-[#E5A93C]/35 bg-[#E5A93C]/10 px-3 py-2 text-sm text-[#E5A93C]">
+          {info}
         </p>
       )}
 

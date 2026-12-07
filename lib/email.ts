@@ -438,3 +438,21 @@ export function loginOtpEmail(opts: {
     `),
   };
 }
+
+export function passwordResetOtpEmail(opts: {
+  name?: string;
+  otp: string;
+}): MailPayload {
+  return {
+    to: "",
+    subject: `${opts.otp} is your Velvet Keepsake password reset code`,
+    html: wrapEmail(`
+      <p>Hi ${escapeHtml(opts.name || "there")},</p>
+      <p>Use this one-time code to reset your password:</p>
+      <p style="font-size:28px;letter-spacing:0.35em;font-weight:700;color:#E5A93C;margin:20px 0;">
+        ${escapeHtml(opts.otp)}
+      </p>
+      <p>This code expires in 10 minutes. If you did not ask to reset your password, you can ignore this email.</p>
+    `),
+  };
+}
