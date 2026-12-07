@@ -9,7 +9,7 @@ type Mode = "login" | "register";
 export default function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/account";
+  const next = searchParams.get("next") || "/";
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -23,19 +23,48 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     setError("");
     setLoading(true);
     try {
-      const endpoint =
-        mode === "login"
-          ? "/api/auth/customer/login"
-          : "/api/auth/customer/register";
-      const payload =
-        mode === "login"
-          ? { email, password }
-          : { name, email, password, phone };
+      if (mode === "login") {
+        const customerRes = await fetch("/api/auth/customer/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        if (customerRes.ok) {
+          const dest =
+            next.startsWith("/") && !next.startsWith("/admin") ? next : "/";
+          router.push(dest);
+          router.refresh();
+          return;
+        }
 
-      const res = await fetch(endpoint, {
+        const adminRes = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        if (adminRes.ok) {
+          const dest =
+            next.startsWith("/admin") && !next.startsWith("/admin/login")
+              ? next
+              : "/admin";
+          router.push(dest);
+          router.refresh();
+          return;
+        }
+
+        const customerData = await customerRes.json().catch(() => null);
+        throw new Error(
+          (customerData &&
+            typeof customerData.error === "string" &&
+            customerData.error) ||
+            "Invalid credentials"
+        );
+      }
+
+      const res = await fetch("/api/auth/customer/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ name, email, password, phone }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -44,7 +73,9 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             "Request failed"
         );
       }
-      router.push(next.startsWith("/") ? next : "/account");
+      router.push(
+        next.startsWith("/") && !next.startsWith("/admin") ? next : "/"
+      );
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");

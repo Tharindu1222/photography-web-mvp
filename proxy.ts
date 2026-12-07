@@ -23,7 +23,9 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith("/admin/login")) {
-    return NextResponse.next();
+    const login = new URL("/login", request.url);
+    login.searchParams.set("next", "/admin");
+    return NextResponse.redirect(login);
   }
 
   if (pathname.startsWith("/admin")) {
@@ -32,12 +34,16 @@ export async function proxy(request: NextRequest) {
       console.error(
         "JWT_SECRET is missing or too short — blocking admin access"
       );
-      return NextResponse.redirect(new URL("/admin/login", request.url));
+      const login = new URL("/login", request.url);
+      login.searchParams.set("next", pathname);
+      return NextResponse.redirect(login);
     }
 
     const token = request.cookies.get(ADMIN_COOKIE)?.value;
     if (!token) {
-      return NextResponse.redirect(new URL("/admin/login", request.url));
+      const login = new URL("/login", request.url);
+      login.searchParams.set("next", pathname);
+      return NextResponse.redirect(login);
     }
 
     try {
@@ -47,7 +53,9 @@ export async function proxy(request: NextRequest) {
       }
       return NextResponse.next();
     } catch {
-      const res = NextResponse.redirect(new URL("/admin/login", request.url));
+      const login = new URL("/login", request.url);
+      login.searchParams.set("next", pathname);
+      const res = NextResponse.redirect(login);
       res.cookies.delete(ADMIN_COOKIE);
       return res;
     }

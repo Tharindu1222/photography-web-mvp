@@ -233,7 +233,7 @@ export default function AdminSidebar() {
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/admin/login");
+    router.push("/login");
     router.refresh();
   }
 

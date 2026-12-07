@@ -60,7 +60,7 @@ npm run dev
 | URL | Purpose |
 |---|---|
 | http://localhost:3000 | Public site |
-| http://localhost:3000/admin/login | Curator panel |
+| http://localhost:3000/login | Sign in (admin → Curator panel) |
 
 First login creates the admin row **only when the `admins` table is empty**, using `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 

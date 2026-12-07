@@ -13,7 +13,7 @@ export default async function AdminDashboardGroupLayout({
 }) {
   // Every dashboard page needs a signed-in admin. API writes are already checked separately.
   const session = await getSession();
-  if (!session) redirect("/admin/login");
+  if (!session) redirect("/login?next=/admin");
 
   return (
     <div className="flex min-h-screen flex-col bg-[#0A0A0A] text-[#F5F5F7] lg:flex-row">
