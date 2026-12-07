@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState } from "react";
 
 type Mode = "login" | "register";
+type LoginStep = "credentials" | "otp";
 
 function MailIcon({ className }: { className?: string }) {
   return (
@@ -100,6 +101,14 @@ function ArrowIcon({ className }: { className?: string }) {
 const fieldClass =
   "w-full rounded-lg border border-white/10 bg-black/55 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-[#E5A93C]/70";
 
+type OtpState = {
+  challenge: string;
+  emailMasked: string;
+  phoneMasked?: string;
+  role: "customer" | "admin";
+  otpDelivery?: "email" | "sms" | "both" | "console";
+};
+
 export default function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -113,8 +122,26 @@ export default function AuthForm({ mode }: { mode: Mode }) {
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [step, setStep] = useState<LoginStep>("credentials");
+  const [otp, setOtp] = useState("");
+  const [otpState, setOtpState] = useState<OtpState | null>(null);
 
-  async function onSubmit(e: FormEvent) {
+  function finishLogin(role: "customer" | "admin") {
+    if (role === "admin") {
+      const dest =
+        next.startsWith("/admin") && !next.startsWith("/admin/login")
+          ? next
+          : "/admin";
+      router.push(dest);
+    } else {
+      const dest =
+        next.startsWith("/") && !next.startsWith("/admin") ? next : "/";
+      router.push(dest);
+    }
+    router.refresh();
+  }
+
+  async function onSubmitCredentials(e: FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
@@ -125,11 +152,21 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, password }),
         });
+        const customerData = await customerRes.json().catch(() => null);
+        if (customerRes.ok && customerData?.requiresOtp) {
+          setOtpState({
+            challenge: customerData.challenge,
+            emailMasked: customerData.emailMasked,
+            phoneMasked: customerData.phoneMasked,
+            role: "customer",
+            otpDelivery: customerData.otpDelivery,
+          });
+          setOtp("");
+          setStep("otp");
+          return;
+        }
         if (customerRes.ok) {
-          const dest =
-            next.startsWith("/") && !next.startsWith("/admin") ? next : "/";
-          router.push(dest);
-          router.refresh();
+          finishLogin("customer");
           return;
         }
 
@@ -138,21 +175,31 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, password }),
         });
+        const adminData = await adminRes.json().catch(() => null);
+        if (adminRes.ok && adminData?.requiresOtp) {
+          setOtpState({
+            challenge: adminData.challenge,
+            emailMasked: adminData.emailMasked,
+            phoneMasked: adminData.phoneMasked,
+            role: "admin",
+            otpDelivery: adminData.otpDelivery,
+          });
+          setOtp("");
+          setStep("otp");
+          return;
+        }
         if (adminRes.ok) {
-          const dest =
-            next.startsWith("/admin") && !next.startsWith("/admin/login")
-              ? next
-              : "/admin";
-          router.push(dest);
-          router.refresh();
+          finishLogin("admin");
           return;
         }
 
-        const customerData = await customerRes.json().catch(() => null);
         throw new Error(
           (customerData &&
             typeof customerData.error === "string" &&
             customerData.error) ||
+            (adminData &&
+              typeof adminData.error === "string" &&
+              adminData.error) ||
             "Invalid credentials"
         );
       }
@@ -180,8 +227,162 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     }
   }
 
+  async function onSubmitOtp(e: FormEvent) {
+    e.preventDefault();
+    if (!otpState) return;
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challenge: otpState.challenge,
+          otp: otp.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(
+          (data && typeof data.error === "string" && data.error) ||
+            "Invalid code"
+        );
+      }
+      finishLogin(data?.role === "admin" ? "admin" : otpState.role);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resendOtp() {
+    if (!otpState) return;
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/otp/resend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challenge: otpState.challenge }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(
+          (data && typeof data.error === "string" && data.error) ||
+            "Could not resend code"
+        );
+      }
+      setOtpState({
+        challenge: data.challenge,
+        emailMasked: data.emailMasked || otpState.emailMasked,
+        phoneMasked: data.phoneMasked || otpState.phoneMasked,
+        role: data.role || otpState.role,
+        otpDelivery: data.otpDelivery || otpState.otpDelivery,
+      });
+      setOtp("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (mode === "login" && step === "otp" && otpState) {
+    return (
+      <form onSubmit={onSubmitOtp} className="w-full space-y-5">
+        <p className="text-sm text-white/65">
+          Enter the 6-digit code we sent to{" "}
+          <span className="text-white">{otpState.emailMasked}</span>
+          {otpState.phoneMasked ? (
+            <>
+              {" "}
+              and SMS{" "}
+              <span className="text-white">{otpState.phoneMasked}</span>
+            </>
+          ) : null}
+          .
+        </p>
+        {otpState.otpDelivery === "console" && (
+          <p className="rounded-lg border border-[#E5A93C]/35 bg-[#E5A93C]/10 px-3 py-2 text-xs text-[#E5A93C]">
+            Email/SMS providers are in test mode or not configured — the code
+            was printed in the server terminal (
+            <code className="text-white/80">[email:dev-fallback]</code> /{" "}
+            <code className="text-white/80">[sms:dev]</code>).
+          </p>
+        )}
+        {(otpState.otpDelivery === "sms" ||
+          otpState.otpDelivery === "both") && (
+          <p className="text-xs text-white/40">
+            SMS sent via Text.lk
+            {otpState.otpDelivery === "both" ? " (also emailed)" : ""}.
+          </p>
+        )}
+
+        <label className="block space-y-2">
+          <span className="text-[10px] tracking-[0.2em] uppercase text-white/45">
+            Verification code
+          </span>
+          <input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="\d{6}"
+            maxLength={6}
+            required
+            value={otp}
+            onChange={(e) =>
+              setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+            }
+            placeholder="000000"
+            className={`${fieldClass} tracking-[0.35em]`}
+          />
+        </label>
+
+        {error && (
+          <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading || otp.length !== 6}
+          className="group flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#E5A93C] to-[#d4922a] px-4 py-3.5 text-[11px] tracking-[0.22em] uppercase text-black transition hover:brightness-110 disabled:opacity-60"
+        >
+          {loading ? "Verifying…" : "Verify & sign in"}
+          {!loading && (
+            <ArrowIcon className="h-4 w-4 transition group-hover:translate-x-0.5" />
+          )}
+        </button>
+
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <button
+            type="button"
+            onClick={() => {
+              setStep("credentials");
+              setOtpState(null);
+              setOtp("");
+              setError("");
+            }}
+            className="text-white/45 transition hover:text-white"
+          >
+            ← Back
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={resendOtp}
+            className="text-[#E5A93C] transition hover:text-[#f0bf5f] disabled:opacity-50"
+          >
+            Resend code
+          </button>
+        </div>
+      </form>
+    );
+  }
+
   return (
-    <form onSubmit={onSubmit} className="w-full space-y-5">
+    <form onSubmit={onSubmitCredentials} className="w-full space-y-5">
       {mode === "register" && (
         <>
           <label className="block space-y-2">
@@ -293,7 +494,9 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           : mode === "login"
             ? "Sign in"
             : "Create account"}
-        {!loading && <ArrowIcon className="h-4 w-4 transition group-hover:translate-x-0.5" />}
+        {!loading && (
+          <ArrowIcon className="h-4 w-4 transition group-hover:translate-x-0.5" />
+        )}
       </button>
 
       <p className="text-center text-sm text-white/45">

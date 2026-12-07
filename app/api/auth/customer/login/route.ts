@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getPool } from "@/lib/db";
-import {
-  createCustomerSessionToken,
-  setCustomerSessionCookie,
-  verifyPassword,
-} from "@/lib/customer-auth";
+import { verifyPassword } from "@/lib/customer-auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleRouteError, jsonError } from "@/lib/api";
+import {
+  createLoginOtpChallenge,
+  generateLoginOtp,
+} from "@/lib/login-otp";
+import { deliverLoginOtp } from "@/lib/deliver-login-otp";
+import { normalizeLkPhone } from "@/lib/sms";
 
 const schema = z.object({
   email: z.string().trim().email().max(255),
@@ -45,17 +47,38 @@ export async function POST(request: Request) {
     const ok = await verifyPassword(body.password, customer.password_hash);
     if (!ok) return jsonError("Invalid credentials", 401);
 
-    const token = await createCustomerSessionToken(customer.id, customer.email);
-    await setCustomerSessionCookie(token);
+    const otpLimited = rateLimit(`login-otp-send:${email}`, 5, 15 * 60 * 1000);
+    if (!otpLimited.ok) {
+      return jsonError("Too many codes sent. Try again later.", 429, {
+        retryAfterSec: otpLimited.retryAfterSec,
+      });
+    }
+
+    const phone94 = normalizeLkPhone(customer.phone || "");
+    const otp = generateLoginOtp();
+    const challenge = await createLoginOtpChallenge({
+      role: "customer",
+      email: customer.email,
+      customerId: customer.id,
+      phone: phone94,
+      otp,
+    });
+
+    const delivery = await deliverLoginOtp({
+      email: customer.email,
+      phone: phone94,
+      name: customer.name,
+      otp,
+    });
 
     return NextResponse.json({
       ok: true,
-      customer: {
-        id: customer.id,
-        name: customer.name,
-        email: customer.email,
-        phone: customer.phone,
-      },
+      requiresOtp: true,
+      challenge,
+      emailMasked: delivery.emailMasked,
+      phoneMasked: delivery.phoneMasked,
+      role: "customer",
+      otpDelivery: delivery.otpDelivery,
     });
   } catch (err) {
     return handleRouteError(err, "Login failed");

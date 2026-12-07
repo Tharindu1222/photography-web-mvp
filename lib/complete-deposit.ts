@@ -6,6 +6,7 @@ import {
   type BookingRow,
 } from "@/lib/bookings";
 import {
+  bookingBalancePaidEmail,
   bookingDepositReceivedEmail,
   sendEmail,
 } from "@/lib/email";
@@ -149,5 +150,18 @@ export async function completeBalanceForBooking(
 
   const updated = await getBookingById(bookingId);
   if (!updated) return { ok: false, error: "Booking missing after update" };
+
+  const to = updated.contact_email || updated.customer_email || "";
+  if (to) {
+    const mail = bookingBalancePaidEmail({
+      customerName: updated.contact_name || updated.customer_name || "there",
+      bookingId: updated.id,
+      eventDate: updated.event_date,
+      totalAmount: updated.total_amount,
+    });
+    mail.to = to;
+    await sendEmail(mail).catch((err) => console.error("email failed", err));
+  }
+
   return { ok: true, booking: updated };
 }

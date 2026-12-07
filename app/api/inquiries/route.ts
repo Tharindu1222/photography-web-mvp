@@ -3,6 +3,12 @@ import { getPool, type Inquiry } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleRouteError, jsonError } from "@/lib/api";
+import {
+  adminNotifyEmail,
+  inquiryReceivedAdminEmail,
+  inquiryReceivedCustomerEmail,
+  sendEmail,
+} from "@/lib/email";
 import { z } from "zod";
 
 const schema = z.object({
@@ -85,6 +91,27 @@ export async function POST(request: Request) {
         wedding_date: body.wedding_date || null,
         message,
       }
+    );
+
+    const weddingDate = body.wedding_date || null;
+    const customerMail = inquiryReceivedCustomerEmail({
+      name: body.name,
+      weddingDate,
+    });
+    customerMail.to = body.email;
+    await sendEmail(customerMail).catch((err) =>
+      console.error("inquiry customer email failed", err)
+    );
+
+    const adminMail = inquiryReceivedAdminEmail({
+      name: body.name,
+      email: body.email,
+      weddingDate,
+      message,
+    });
+    adminMail.to = adminNotifyEmail();
+    await sendEmail(adminMail).catch((err) =>
+      console.error("inquiry admin email failed", err)
     );
 
     return NextResponse.json({ ok: true }, { status: 201 });

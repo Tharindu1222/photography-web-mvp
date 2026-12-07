@@ -8,6 +8,12 @@ import {
   money,
 } from "@/lib/bookings";
 import { handleRouteError, jsonError } from "@/lib/api";
+import {
+  adminNotifyEmail,
+  bookingCreatedAdminEmail,
+  bookingCreatedEmail,
+  sendEmail,
+} from "@/lib/email";
 import { readJsonBody } from "@/lib/schemas";
 
 const schema = z.object({
@@ -102,6 +108,33 @@ export async function POST(request: Request) {
       }
       throw err;
     }
+
+    const customerMail = bookingCreatedEmail({
+      customerName: body.contact_name,
+      bookingId,
+      eventDate: body.event_date,
+      packageName: pkg.name,
+      depositAmount,
+      totalAmount,
+    });
+    customerMail.to = body.contact_email.toLowerCase();
+    await sendEmail(customerMail).catch((err) =>
+      console.error("booking created email failed", err)
+    );
+
+    const adminMail = bookingCreatedAdminEmail({
+      bookingId,
+      customerName: body.contact_name,
+      customerEmail: body.contact_email.toLowerCase(),
+      eventDate: body.event_date,
+      packageName: pkg.name,
+      totalAmount,
+      depositAmount,
+    });
+    adminMail.to = adminNotifyEmail();
+    await sendEmail(adminMail).catch((err) =>
+      console.error("booking admin email failed", err)
+    );
 
     return NextResponse.json(
       {

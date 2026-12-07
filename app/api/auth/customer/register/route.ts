@@ -8,6 +8,7 @@ import {
 } from "@/lib/customer-auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleRouteError, jsonError } from "@/lib/api";
+import { sendEmail, welcomeCustomerEmail } from "@/lib/email";
 
 const schema = z.object({
   name: z.string().trim().min(2).max(255),
@@ -44,6 +45,12 @@ export async function POST(request: Request) {
     const insert = result as { insertId: number };
     const token = await createCustomerSessionToken(insert.insertId, email);
     await setCustomerSessionCookie(token);
+
+    const welcome = welcomeCustomerEmail({ name: body.name });
+    welcome.to = email;
+    await sendEmail(welcome).catch((err) =>
+      console.error("welcome email failed", err)
+    );
 
     return NextResponse.json(
       {
