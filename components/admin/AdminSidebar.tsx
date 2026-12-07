@@ -2,19 +2,229 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 
-const NAV_ITEMS = [
-  { href: "/admin/bookings", label: "Bookings" },
-  { href: "/admin/customers", label: "Customers" },
-  { href: "/admin/calendar", label: "Calendar" },
-  { href: "/admin/inquiries", label: "Inquiries" },
-  { href: "/admin/hero", label: "Hero Section" },
-  { href: "/admin/site-images", label: "Site Images" },
-  { href: "/admin/about", label: "About Page" },
-  { href: "/admin/services", label: "What We Offer" },
-  { href: "/admin/spotlight", label: "Our Spotlight" },
-  { href: "/admin/packages", label: "Packages" },
-  { href: "/admin/shutter-vibes", label: "Shutter Vibes" },
+type NavItem = {
+  href: string;
+  label: string;
+  icon: (props: { className?: string }) => ReactNode;
+};
+
+type NavSection = {
+  title: string;
+  items: NavItem[];
+};
+
+function IconBookings({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path
+        d="M7 4.75h10A1.25 1.25 0 0 1 18.25 6v13.25L12 16.5l-6.25 2.75V6A1.25 1.25 0 0 1 7 4.75Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconCustomers({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <circle cx="12" cy="8" r="3.25" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M5.5 19.25c1.4-3.1 3.7-4.75 6.5-4.75s5.1 1.65 6.5 4.75"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconCalendar({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <rect
+        x="3.75"
+        y="5.25"
+        width="16.5"
+        height="15"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M3.75 9.5h16.5M8 3.75v3M16 3.75v3"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconInquiries({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path
+        d="M5 6.5h14v9.5H12l-3.5 2.5V16H5V6.5Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconHero({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <rect
+        x="3.75"
+        y="5.75"
+        width="16.5"
+        height="12.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M3.75 14.5 8.5 11l3 2.5 4-4.5 4.75 5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconImages({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <rect
+        x="4"
+        y="5"
+        width="16"
+        height="14"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <circle cx="9" cy="10" r="1.5" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="m7.5 17 3.5-3.5 2.5 2.5L16 13l3 4"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconAbout({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <circle cx="12" cy="12" r="8.25" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M12 10.5v5M12 7.75v.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconServices({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path
+        d="M5 8.5h14M5 12h14M5 15.5h9"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconSpotlight({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path
+        d="m12 4.5 1.8 4.7 5 .3-3.9 3.2 1.3 4.8L12 15.2 7.8 17.5l1.3-4.8-3.9-3.2 5-.3L12 4.5Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconPackages({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path
+        d="M4.75 8.5 12 4.75 19.25 8.5v7L12 19.25 4.75 15.5v-7Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 12.25 19.25 8.5M12 12.25 4.75 8.5M12 12.25V19.25"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconShutter({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <circle cx="12" cy="13" r="5.25" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="12" cy="13" r="2" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M8 6.5h3l1 1.5h4"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+const NAV_SECTIONS: NavSection[] = [
+  {
+    title: "Operations",
+    items: [
+      { href: "/admin/bookings", label: "Bookings", icon: IconBookings },
+      { href: "/admin/customers", label: "Customers", icon: IconCustomers },
+      { href: "/admin/calendar", label: "Calendar", icon: IconCalendar },
+      { href: "/admin/inquiries", label: "Inquiries", icon: IconInquiries },
+    ],
+  },
+  {
+    title: "Velvet content",
+    items: [
+      { href: "/admin/hero", label: "Hero Section", icon: IconHero },
+      { href: "/admin/site-images", label: "Site Images", icon: IconImages },
+      { href: "/admin/about", label: "About Page", icon: IconAbout },
+      { href: "/admin/services", label: "What We Offer", icon: IconServices },
+      { href: "/admin/spotlight", label: "Our Spotlight", icon: IconSpotlight },
+      { href: "/admin/packages", label: "Packages", icon: IconPackages },
+    ],
+  },
+  {
+    title: "Sister brand",
+    items: [
+      {
+        href: "/admin/shutter-vibes",
+        label: "Shutter Vibes",
+        icon: IconShutter,
+      },
+    ],
+  },
 ];
 
 export default function AdminSidebar() {
@@ -28,7 +238,7 @@ export default function AdminSidebar() {
   }
 
   return (
-    <aside className="sticky top-0 z-40 flex w-full flex-col border-b border-white/10 bg-[#0A0A0A]/95 px-4 py-4 backdrop-blur-md lg:h-screen lg:w-64 lg:shrink-0 lg:self-start lg:overflow-y-auto lg:border-b-0 lg:border-r lg:bg-[#0A0A0A] lg:px-5 lg:py-8 lg:backdrop-blur-none">
+    <aside className="sticky top-0 z-40 flex w-full flex-col border-b border-white/10 bg-[#0A0A0A]/95 px-4 py-4 backdrop-blur-md lg:h-screen lg:w-72 lg:shrink-0 lg:self-start lg:overflow-y-auto lg:border-b-0 lg:border-r lg:bg-[#0A0A0A] lg:px-5 lg:py-8 lg:backdrop-blur-none">
       <div className="mb-4 flex items-center justify-between gap-3 lg:mb-8 lg:block">
         <div>
           <p className="text-[10px] tracking-[0.25em] uppercase text-[#E5A93C]">
@@ -49,26 +259,38 @@ export default function AdminSidebar() {
 
       <nav
         aria-label="Admin sections"
-        className="flex flex-1 flex-row gap-1 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-col lg:overflow-y-auto lg:pb-0"
+        className="flex flex-1 flex-row gap-4 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-col lg:gap-6 lg:overflow-y-auto lg:pb-0"
       >
-        {NAV_ITEMS.map((item) => {
-          const active =
-            pathname === item.href || pathname?.startsWith(item.href + "/");
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-[11px] tracking-[0.15em] uppercase transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A93C] lg:border-b-0 lg:border-l-2 ${
-                active
-                  ? "border-[#E5A93C] bg-white/[0.03] text-[#E5A93C]"
-                  : "border-transparent text-[#8E8E93] hover:border-white/20 hover:text-white"
-              }`}
-            >
-              {item.label}
-            </Link>
-          );
-        })}
+        {NAV_SECTIONS.map((section) => (
+          <div key={section.title} className="min-w-max lg:min-w-0">
+            <p className="mb-2 px-3 text-[9px] tracking-[0.22em] uppercase text-[#8E8E93] lg:px-0">
+              {section.title}
+            </p>
+            <div className="flex flex-row gap-1 lg:flex-col lg:gap-0.5">
+              {section.items.map((item) => {
+                const active =
+                  pathname === item.href ||
+                  pathname?.startsWith(item.href + "/");
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`inline-flex items-center gap-2.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-[11px] tracking-[0.14em] uppercase transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A93C] lg:border-b-0 lg:border-l-2 ${
+                      active
+                        ? "border-[#E5A93C] bg-white/[0.04] text-[#E5A93C]"
+                        : "border-transparent text-[#8E8E93] hover:border-white/20 hover:text-white"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0 opacity-90" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
       <div className="mt-4 hidden flex-col gap-2 border-t border-white/10 pt-5 lg:mt-8 lg:flex">
