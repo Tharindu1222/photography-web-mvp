@@ -77,6 +77,7 @@ const pageBlocks = [
   { group_key: "cta", slot_key: "cta", eyebrow: "", title: "Let Us Capture Your Wedding Journey", body: "Connect with us to discuss your photography needs, wherever in Sri Lanka your celebration awaits.", image: "https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?w=2400&q=85" },
   { group_key: "contact_hero", slot_key: "contact_hero", eyebrow: "Contact", title: "Let us capture your wedding journey", body: "Connect with us to discuss your wedding photography needs, wherever in Sri Lanka your celebration awaits.", image: "https://images.unsplash.com/photo-1529636798458-92182e662485?w=2400&q=85" },
   { group_key: "menu", slot_key: "menu", eyebrow: "", title: "", body: "", image: "https://images.unsplash.com/photo-1519741497674-611481863552?w=2000&q=75" },
+  { group_key: "login", slot_key: "login", eyebrow: "", title: "", body: "", image: "/images/beyond/dreamy_sunset_reflections_on_water.webp" },
 ];
 
 const packages = [

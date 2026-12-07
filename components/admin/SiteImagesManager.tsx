@@ -76,6 +76,17 @@ const SECTIONS: Section[] = [
     titleLabel: "Title",
     bodyLabel: "Paragraph",
   },
+  {
+    group: "login",
+    title: "Sign in background",
+    hint: "Full-page photo behind the Sign in form.",
+    list: false,
+    showEyebrow: false,
+    showTitle: false,
+    showBody: false,
+    titleLabel: "Title",
+    bodyLabel: "Paragraph",
+  },
 ];
 
 function formReady(section: Section, form: FormState) {

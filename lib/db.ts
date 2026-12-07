@@ -114,7 +114,8 @@ export type PageBlockGroup =
   | "testimonial"
   | "cta"
   | "contact_hero"
-  | "menu";
+  | "menu"
+  | "login";
 
 export type PageBlock = {
   id: number;

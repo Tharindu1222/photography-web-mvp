@@ -97,7 +97,13 @@ type ShutterContact = { phone: string; email: string; address: string };
 
 export default function HomeFooter({ shutterContact }: { shutterContact?: ShutterContact }) {
   const pathname = usePathname();
-  if (pathname.startsWith("/admin")) return null;
+  if (
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/register")
+  ) {
+    return null;
+  }
 
   const onShutter = isShutterVibesPath(pathname);
   const footerColumns = onShutter ? shutterColumns : columns;

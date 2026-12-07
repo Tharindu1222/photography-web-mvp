@@ -64,10 +64,14 @@ export const pageBlockCreateSchema = z.discriminatedUnion("group_key", [
     group_key: z.literal("menu"),
     image: imageUrlField,
   }),
+  z.object({
+    group_key: z.literal("login"),
+    image: imageUrlField,
+  }),
 ]);
 
 export function pageBlockUpdateSchema(group: string) {
-  if (group === "menu") {
+  if (group === "menu" || group === "login") {
     return z.object({ image: imageUrlField });
   }
   if (group === "contact_hero") {

@@ -466,6 +466,7 @@ export const homeImages = {
   cta: "https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?w=2400&q=85",
   menuBackground:
     "https://images.unsplash.com/photo-1519741497674-611481863552?w=2000&q=75",
+  loginBackground: "/images/beyond/dreamy_sunset_reflections_on_water.webp",
 };
 
 export const ctaContent = {

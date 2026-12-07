@@ -274,6 +274,17 @@ function fallbackPageBlocks(group: PageBlockGroup): PageBlock[] {
       }),
     ];
   }
+  if (group === "login") {
+    return [
+      block("login", 0, {
+        slot_key: "login",
+        eyebrow: "",
+        title: "",
+        body: "",
+        image: homeImages.loginBackground,
+      }),
+    ];
+  }
   return [
     block("menu", 0, {
       slot_key: "menu",
@@ -286,7 +297,7 @@ function fallbackPageBlocks(group: PageBlockGroup): PageBlock[] {
 }
 
 export const getSingletonBlock = cache(async (
-  group: "cta" | "contact_hero" | "menu"
+  group: "cta" | "contact_hero" | "menu" | "login"
 ): Promise<PageBlock> => {
   const rows = await getPageBlocks(group);
   const row = rows[0] ?? fallbackPageBlocks(group)[0];
