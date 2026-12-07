@@ -9,6 +9,7 @@ type Props = {
   mode: Mode;
   backgroundImage: string;
   nextPath?: string | null;
+  googleOAuthEnabled?: boolean;
 };
 
 const COPY = {
@@ -37,7 +38,12 @@ function toggleHref(mode: Mode, nextPath?: string | null) {
   return base;
 }
 
-export default function AuthShell({ mode, backgroundImage, nextPath }: Props) {
+export default function AuthShell({
+  mode,
+  backgroundImage,
+  nextPath,
+  googleOAuthEnabled = false,
+}: Props) {
   const copy = COPY[mode];
 
   return (
@@ -115,7 +121,10 @@ export default function AuthShell({ mode, backgroundImage, nextPath }: Props) {
                     <p className="text-sm text-white/50">Loading…</p>
                   }
                 >
-                  <AuthForm mode={mode} />
+                  <AuthForm
+                    mode={mode}
+                    googleOAuthEnabled={googleOAuthEnabled}
+                  />
                 </Suspense>
               </div>
             </div>

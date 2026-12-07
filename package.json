@@ -7,12 +7,14 @@
     "build": "node ./node_modules/next/dist/bin/next build",
     "start": "node scripts/start.js",
     "start:server": "node ./node_modules/next/dist/bin/next start",
-    "db:init": "node scripts/setup-db.js && node scripts/seed-content.js",
+    "db:init": "node scripts/setup-db.js && node scripts/migrate-proposal-gaps.js && node scripts/migrate-booking-completed.js && node scripts/seed-content.js",
     "lint": "node ./node_modules/eslint/bin/eslint.js",
     "db:setup": "node scripts/setup-db.js",
     "db:seed": "node scripts/seed-content.js",
     "db:migrate-booking": "node scripts/migrate-booking.js",
-    "db:migrate-booking-contact": "node scripts/migrate-booking-contact.js"
+    "db:migrate-booking-contact": "node scripts/migrate-booking-contact.js",
+    "db:migrate-proposal-gaps": "node scripts/migrate-proposal-gaps.js",
+    "db:migrate-booking-completed": "node scripts/migrate-booking-completed.js"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

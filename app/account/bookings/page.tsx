@@ -30,7 +30,7 @@ export default async function MyBookingsPage() {
      FROM bookings b
      JOIN packages p ON p.id = b.package_id
      WHERE b.customer_id = :customer_id
-       AND b.status IN ('deposit_paid', 'confirmed', 'declined')
+       AND b.status IN ('deposit_paid', 'confirmed', 'completed', 'declined')
      ORDER BY b.created_at DESC`,
     { customer_id: session.id }
   );

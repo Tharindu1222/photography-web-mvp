@@ -175,6 +175,7 @@ export type Customer = {
   email: string;
   password_hash: string;
   phone: string;
+  google_sub: string | null;
   created_at: Date;
 };
 
@@ -193,13 +194,39 @@ export type AvailabilityBlock = {
   block_date: string;
   reason: string;
   created_by_admin: string;
+  block_type: "blocked" | "tentative";
   created_at: Date;
+};
+
+export type DiscountType = "percent" | "fixed";
+
+export type Discount = {
+  id: number;
+  name: string;
+  code: string | null;
+  type: DiscountType;
+  value: number;
+  starts_at: string | null;
+  ends_at: string | null;
+  active: number;
+  package_id: number | null;
+  created_at: Date;
+  updated_at: Date;
+};
+
+export type EmailTemplate = {
+  id: number;
+  template_key: string;
+  subject: string;
+  body_html: string;
+  updated_at: Date;
 };
 
 export type BookingStatus =
   | "pending_payment"
   | "deposit_paid"
   | "confirmed"
+  | "completed"
   | "declined"
   | "cancelled";
 
@@ -227,6 +254,9 @@ export type Booking = {
   total_amount: number;
   deposit_amount: number;
   deposit_percent: number;
+  discount_id: number | null;
+  discount_label: string;
+  discount_amount: number;
   created_at: Date;
   updated_at: Date;
 };

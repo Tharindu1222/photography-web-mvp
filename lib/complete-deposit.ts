@@ -108,7 +108,11 @@ export async function completeBalanceForBooking(
 ): Promise<{ ok: true; booking: BookingRow } | { ok: false; error: string }> {
   const booking = await getBookingById(bookingId);
   if (!booking) return { ok: false, error: "Booking not found" };
-  if (booking.status !== "deposit_paid" && booking.status !== "confirmed") {
+  if (
+    booking.status !== "deposit_paid" &&
+    booking.status !== "confirmed" &&
+    booking.status !== "completed"
+  ) {
     return { ok: false, error: "Booking is not ready for balance payment" };
   }
 

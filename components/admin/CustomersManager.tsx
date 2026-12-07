@@ -20,7 +20,46 @@ type CustomerBooking = {
   package_name: string;
   total_amount: number;
   deposit_amount: number;
+  paid_total?: number;
+  remaining_balance?: number;
+  fully_paid?: boolean;
 };
+
+function statusPlain(status: string) {
+  switch (status) {
+    case "completed":
+      return "Completed";
+    case "confirmed":
+      return "Confirmed";
+    case "deposit_paid":
+      return "Deposit paid";
+    case "pending_payment":
+      return "Waiting for payment";
+    case "declined":
+      return "Declined";
+    case "cancelled":
+      return "Cancelled";
+    default:
+      return status.replaceAll("_", " ");
+  }
+}
+
+function statusTone(status: string) {
+  switch (status) {
+    case "completed":
+      return "border-sky-500/40 bg-sky-500/10 text-sky-100";
+    case "confirmed":
+      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-200";
+    case "deposit_paid":
+      return "border-[#E5A93C]/45 bg-[#E5A93C]/10 text-[#E5A93C]";
+    case "pending_payment":
+      return "border-white/20 bg-white/[0.04] text-[#8E8E93]";
+    case "declined":
+      return "border-red-500/40 bg-red-500/10 text-red-200";
+    default:
+      return "border-white/15 text-[#8E8E93]";
+  }
+}
 
 type CustomerDetail = {
   id: number;
@@ -351,30 +390,115 @@ export default function CustomersManager() {
                 {detail.bookings.length === 0 ? (
                   <p className="mt-3 text-sm text-[#8E8E93]">No bookings yet.</p>
                 ) : (
-                  <ul className="mt-3 space-y-2">
-                    {detail.bookings.map((b) => (
-                      <li
-                        key={b.id}
-                        className="border border-white/10 px-3 py-3 text-sm"
-                      >
-                        <div className="flex flex-wrap justify-between gap-2">
-                          <div>
-                            <p className="text-white">
-                              #{b.id} · {b.package_name}
-                            </p>
-                            <p className="mt-1 text-[10px] uppercase tracking-[0.16em] text-[#8E8E93]">
-                              {b.event_date} · {b.status.replaceAll("_", " ")}
-                            </p>
+                  <ul className="mt-3 space-y-3">
+                    {detail.bookings.map((b) => {
+                      const paid =
+                        typeof b.paid_total === "number"
+                          ? b.paid_total
+                          : b.status === "pending_payment"
+                            ? 0
+                            : b.deposit_amount;
+                      const remaining =
+                        typeof b.remaining_balance === "number"
+                          ? b.remaining_balance
+                          : Math.max(0, b.total_amount - paid);
+                      const fullyPaid =
+                        typeof b.fully_paid === "boolean"
+                          ? b.fully_paid
+                          : remaining <= 0 && paid > 0;
+
+                      return (
+                        <li
+                          key={b.id}
+                          className="border border-white/10 px-3 py-3 text-sm"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="text-white">
+                                #{b.id} · {b.package_name}
+                              </p>
+                              <p className="mt-1 text-[11px] text-[#8E8E93]">
+                                Shoot {b.event_date}
+                              </p>
+                            </div>
+                            <span
+                              className={`border px-2 py-1 text-[10px] tracking-[0.14em] uppercase ${statusTone(
+                                b.status
+                              )}`}
+                            >
+                              {statusPlain(b.status)}
+                            </span>
                           </div>
-                          <div className="text-right text-[#8E8E93]">
-                            <p>{formatLKR(b.total_amount)}</p>
-                            <p className="text-[#E5A93C]">
-                              Adv {formatLKR(b.deposit_amount)}
-                            </p>
+
+                          <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
+                            <div className="border border-white/10 bg-black/25 px-2 py-2">
+                              <p className="text-[#8E8E93]">Total</p>
+                              <p className="mt-1 text-white">
+                                {formatLKR(b.total_amount)}
+                              </p>
+                            </div>
+                            <div className="border border-white/10 bg-black/25 px-2 py-2">
+                              <p className="text-[#8E8E93]">Expected advance</p>
+                              <p className="mt-1 text-white">
+                                {formatLKR(b.deposit_amount)}
+                              </p>
+                            </div>
+                            <div className="border border-[#E5A93C]/30 bg-[#E5A93C]/10 px-2 py-2">
+                              <p className="text-[#E5A93C]/80">Paid so far</p>
+                              <p className="mt-1 text-[#E5A93C]">
+                                {formatLKR(paid)}
+                              </p>
+                            </div>
+                            <div
+                              className={`border px-2 py-2 ${
+                                fullyPaid
+                                  ? "border-emerald-500/30 bg-emerald-500/10"
+                                  : "border-white/10 bg-black/25"
+                              }`}
+                            >
+                              <p
+                                className={
+                                  fullyPaid
+                                    ? "text-emerald-200/80"
+                                    : "text-[#8E8E93]"
+                                }
+                              >
+                                Still to collect
+                              </p>
+                              <p
+                                className={`mt-1 ${
+                                  fullyPaid
+                                    ? "text-emerald-100"
+                                    : "text-white"
+                                }`}
+                              >
+                                {formatLKR(remaining)}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      </li>
-                    ))}
+
+                          <p
+                            className={`mt-2 text-[11px] ${
+                              fullyPaid
+                                ? "text-emerald-200"
+                                : remaining > 0
+                                  ? "text-[#E5A93C]"
+                                  : "text-[#8E8E93]"
+                            }`}
+                          >
+                            {b.status === "completed"
+                              ? fullyPaid
+                                ? "Shoot completed · payment fully settled"
+                                : `Shoot completed · still owed ${formatLKR(remaining)}`
+                              : fullyPaid
+                                ? "Payment fully settled"
+                                : remaining > 0
+                                  ? `Balance left: ${formatLKR(remaining)}`
+                                  : "No successful payment yet"}
+                          </p>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>

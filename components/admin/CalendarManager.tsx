@@ -7,6 +7,7 @@ type Block = {
   id: number;
   block_date: string;
   reason: string;
+  block_type: "blocked" | "tentative";
 };
 
 type DayBooking = {
@@ -55,8 +56,10 @@ export default function CalendarManager() {
   });
   const [reserved, setReserved] = useState<string[]>([]);
   const [unavailable, setUnavailable] = useState<string[]>([]);
+  const [tentative, setTentative] = useState<string[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [reason, setReason] = useState("");
+  const [blockType, setBlockType] = useState<"blocked" | "tentative">("blocked");
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState("");
   const [dayBookings, setDayBookings] = useState<DayBooking[]>([]);
@@ -79,6 +82,7 @@ export default function CalendarManager() {
     if (availRes.ok) {
       setUnavailable(Array.isArray(avail?.unavailable) ? avail.unavailable : []);
       setReserved(Array.isArray(avail?.reserved) ? avail.reserved : []);
+      setTentative(Array.isArray(avail?.tentative) ? avail.tentative : []);
     }
     if (blockRes.ok && Array.isArray(blockData)) setBlocks(blockData);
   }, [cursor.month, cursor.year]);
@@ -130,7 +134,11 @@ export default function CalendarManager() {
     const res = await fetch("/api/admin/availability-blocks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ block_date: selected, reason }),
+      body: JSON.stringify({
+        date: selected,
+        reason,
+        block_type: blockType,
+      }),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) {
@@ -140,7 +148,7 @@ export default function CalendarManager() {
       return;
     }
     setReason("");
-    setStatus("Blocked");
+    setStatus(blockType === "blocked" ? "Date blocked" : "Date held tentatively");
     await load();
   }
 
@@ -202,6 +210,7 @@ export default function CalendarManager() {
           if (!day) return <div key={`e-${idx}`} />;
           const date = ymd(cursor.year, cursor.month, day);
           const isReserved = reserved.includes(date);
+          const isTentative = tentative.includes(date);
           const unavailableDay = unavailable.includes(date);
           const selectedDay = selected === date;
           return (
@@ -211,6 +220,8 @@ export default function CalendarManager() {
               title={
                 isReserved
                   ? "Booked shoot — click for details"
+                  : isTentative
+                    ? "Tentative hold"
                   : unavailableDay
                     ? "Blocked"
                     : "Select date"
@@ -221,6 +232,8 @@ export default function CalendarManager() {
                   ? "border-[#E5A93C] bg-[#E5A93C] text-black"
                   : isReserved
                     ? "border-[#E5A93C]/70 bg-[#E5A93C]/25 text-[#E5A93C]"
+                    : isTentative
+                      ? "border-sky-400/60 bg-sky-400/10 text-sky-200"
                     : unavailableDay
                       ? "border-red-500/40 text-red-200"
                       : "border-white/10 text-white"
@@ -334,7 +347,9 @@ export default function CalendarManager() {
               <p>No booking on this date.</p>
               {selectedBlock && (
                 <p>
-                  Manual block
+                  {selectedBlock.block_type === "tentative"
+                    ? "Tentative hold"
+                    : "Manual block"}
                   {selectedBlock.reason ? `: ${selectedBlock.reason}` : ""}.
                 </p>
               )}
@@ -354,6 +369,22 @@ export default function CalendarManager() {
           <p className="text-sm text-[#8E8E93]">
             Selected date: {selected || "none"}
           </p>
+          <div className="flex gap-2" role="group" aria-label="Availability type">
+            {(["blocked", "tentative"] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setBlockType(type)}
+                className={`border px-3 py-2 text-[10px] tracking-[0.15em] uppercase ${
+                  blockType === type
+                    ? "border-[#E5A93C] bg-[#E5A93C]/10 text-[#E5A93C]"
+                    : "border-white/15 text-[#8E8E93]"
+                }`}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
           <input
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -366,7 +397,7 @@ export default function CalendarManager() {
             onClick={addBlock}
             className="bg-[#E5A93C] px-4 py-2 text-[10px] tracking-[0.15em] uppercase text-black disabled:opacity-40"
           >
-            Block date
+            {blockType === "blocked" ? "Block date" : "Hold tentatively"}
           </button>
           {isSelectedReserved && (
             <p className="text-xs text-[#8E8E93]">
@@ -379,7 +410,7 @@ export default function CalendarManager() {
 
       <div className="space-y-2">
         <p className="text-[10px] tracking-[0.2em] uppercase text-[#E5A93C]">
-          Manual blocks this month
+          Availability holds this month
         </p>
         {blocks.length === 0 ? (
           <p className="text-sm text-[#8E8E93]">None</p>
@@ -390,6 +421,16 @@ export default function CalendarManager() {
               className="flex items-center justify-between border border-white/10 px-3 py-2 text-sm"
             >
               <span>
+                <span
+                  className={
+                    b.block_type === "tentative"
+                      ? "text-sky-200"
+                      : "text-red-200"
+                  }
+                >
+                  {b.block_type === "tentative" ? "Tentative" : "Blocked"}
+                </span>
+                {" · "}
                 {b.block_date}
                 {b.reason ? ` — ${b.reason}` : ""}
               </span>

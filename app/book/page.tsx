@@ -1,6 +1,7 @@
 import PageHero from "@/components/home/PageHero";
 import BookWizard from "@/components/booking/BookWizard";
 import { CONTAINER } from "@/components/home/styles";
+import { getDepositPercent } from "@/lib/bookings";
 
 export const metadata = { title: "Book" };
 
@@ -9,7 +10,10 @@ export default async function BookPage({
 }: {
   searchParams: Promise<{ packageId?: string }>;
 }) {
-  const { packageId: raw } = await searchParams;
+  const [{ packageId: raw }, initialDepositPercent] = await Promise.all([
+    searchParams,
+    getDepositPercent(),
+  ]);
   const parsed = Number(raw);
   const initialPackageId =
     Number.isInteger(parsed) && parsed > 0 ? parsed : null;
@@ -23,10 +27,13 @@ export default async function BookPage({
       <PageHero
         eyebrow="Book"
         title="Reserve your date"
-        copy="Pick an open day, refine your package, and pay a 30% deposit. We confirm after a final review."
+        copy={`Pick an open day, refine your package, and pay a ${initialDepositPercent}% deposit. We confirm after a final review.`}
       />
       <div className={`${CONTAINER} relative !pt-4 max-w-4xl pb-24 lg:!pt-6`}>
-        <BookWizard initialPackageId={initialPackageId} />
+        <BookWizard
+          initialDepositPercent={initialDepositPercent}
+          initialPackageId={initialPackageId}
+        />
       </div>
     </div>
   );

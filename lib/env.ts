@@ -34,6 +34,21 @@ export function cookieSecure() {
   return isProduction();
 }
 
+export function googleOAuthConfigured(): boolean {
+  return Boolean(
+    process.env.GOOGLE_CLIENT_ID?.trim() &&
+      process.env.GOOGLE_CLIENT_SECRET?.trim()
+  );
+}
+
+export function getGoogleRedirectUri(): string {
+  const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
+  if (configured) return configured;
+
+  const appUrl = requireEnv("APP_URL").replace(/\/+$/, "");
+  return `${appUrl}/api/auth/google/callback`;
+}
+
 /** Soft-check Cloudinary; returns missing key names. */
 export function missingCloudinaryKeys(): string[] {
   const keys = [

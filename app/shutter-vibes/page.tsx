@@ -5,6 +5,7 @@ import SplitHeading from "@/components/SplitHeading";
 import AnimatedButton, { ArrowIcon } from "@/components/home/AnimatedButton";
 import ShutterServices, { type ShutterService } from "@/components/shutter/ShutterServices";
 import { ClipReveal, ParallaxMedia } from "@/components/shutter/ShutterMotion";
+import { getDepositPercent } from "@/lib/bookings";
 import { shutterBrand } from "@/lib/content";
 import { getFeaturedShutterFrames, getShutterServices, getShutterSettings } from "@/lib/data";
 
@@ -35,10 +36,11 @@ const steps = [
 ];
 
 export default async function ShutterVibesPage() {
-  const [settings, serviceRows, featured] = await Promise.all([
+  const [settings, serviceRows, featured, depositPercent] = await Promise.all([
     getShutterSettings(),
     getShutterServices(),
     getFeaturedShutterFrames(),
+    getDepositPercent(),
   ]);
   const services: ShutterService[] = serviceRows.map((s) => ({
     id: s.slug,
@@ -232,7 +234,7 @@ export default async function ShutterVibesPage() {
           </SplitHeading>
           <div className="mt-10 flex flex-col items-start gap-6 lg:flex-row lg:items-end lg:justify-between">
             <p className="max-w-md text-base leading-7 text-white/85">
-              Pick a free date on the shared calendar, choose a session package, and pay a 30% deposit online.
+              Pick a free date on the shared calendar, choose a session package, and pay a {depositPercent}% deposit online.
             </p>
             <AnimatedButton href="/shutter-vibes/book">Book a session</AnimatedButton>
           </div>

@@ -60,7 +60,11 @@ export async function POST(request: Request) {
       itemName = `Deposit — ${booking.package_name || "Package"} #${booking.id}`;
       orderPrefix = "VK";
     } else {
-      if (booking.status !== "deposit_paid" && booking.status !== "confirmed") {
+      if (
+        booking.status !== "deposit_paid" &&
+        booking.status !== "confirmed" &&
+        booking.status !== "completed"
+      ) {
         return jsonError("Booking is not ready for balance payment", 409);
       }
       amount = remainingBalance(

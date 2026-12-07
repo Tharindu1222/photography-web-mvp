@@ -26,7 +26,11 @@ export default async function PayBalancePage({
   const booking = await getBookingById(bookingId);
   if (!booking || booking.customer_id !== session.id) notFound();
 
-  if (booking.status !== "deposit_paid" && booking.status !== "confirmed") {
+  if (
+    booking.status !== "deposit_paid" &&
+    booking.status !== "confirmed" &&
+    booking.status !== "completed"
+  ) {
     redirect(`/account/bookings/${bookingId}`);
   }
 

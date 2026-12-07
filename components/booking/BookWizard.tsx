@@ -2,7 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  buildDiscountResolveBody,
+  quotesMatch,
+} from "@/lib/booking-quote";
+import { computeQuote, type Quote } from "@/lib/pricing";
 
 type PackageOption = {
   id: number;
@@ -17,6 +22,31 @@ type Addon = {
   name: string;
   price: number;
 };
+
+type ResolvedDiscount = {
+  id: number;
+  name: string;
+  code: string | null;
+  type: "percent" | "fixed";
+  value: number;
+};
+
+async function resolveDiscountForQuote(input: {
+  packageId: number;
+  eventDate: string;
+  code: string;
+}) {
+  const response = await fetch("/api/discounts/resolve", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(buildDiscountResolveBody(input)),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.error || "Invalid or unavailable discount code");
+  }
+  return (data?.discount || null) as ResolvedDiscount | null;
+}
 
 const STEPS = ["Date", "Package", "Details", "Review"] as const;
 
@@ -68,9 +98,11 @@ const btnGold =
   "bg-[#E5A93C] px-6 py-2.5 text-[10px] tracking-[0.2em] uppercase text-black transition hover:bg-[#f0bf5f] disabled:cursor-not-allowed disabled:opacity-40";
 
 export default function BookWizard({
+  initialDepositPercent,
   initialPackageId = null,
   brand = "velvet",
 }: {
+  initialDepositPercent: number;
   initialPackageId?: number | null;
   brand?: "velvet" | "shutter";
 }) {
@@ -84,6 +116,7 @@ export default function BookWizard({
   });
   const [reserved, setReserved] = useState<string[]>([]);
   const [blocked, setBlocked] = useState<string[]>([]);
+  const [tentative, setTentative] = useState<string[]>([]);
   const [eventDate, setEventDate] = useState("");
   const [packages, setPackages] = useState<PackageOption[]>([]);
   const [packageId, setPackageId] = useState<number | null>(initialPackageId);
@@ -96,16 +129,52 @@ export default function BookWizard({
   const [city, setCity] = useState("");
   const [province, setProvince] = useState("");
   const [notes, setNotes] = useState("");
+  const [discountCode, setDiscountCode] = useState("");
+  const [discount, setDiscount] = useState<ResolvedDiscount | null>(null);
+  const [discountError, setDiscountError] = useState("");
+  const [discountLoading, setDiscountLoading] = useState(false);
+  const discountRequestId = useRef(0);
+  const [authoritativeQuote, setAuthoritativeQuote] = useState<Quote | null>(
+    null
+  );
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [authed, setAuthed] = useState<boolean | null>(null);
+  const validInitialDepositPercent =
+    Number.isFinite(initialDepositPercent) &&
+    initialDepositPercent > 0 &&
+    initialDepositPercent <= 100;
+  const [depositPercent, setDepositPercent] = useState<number | null>(
+    validInitialDepositPercent ? initialDepositPercent : null
+  );
+  const [depositSettingsStatus, setDepositSettingsStatus] = useState<
+    "loading" | "ready" | "error"
+  >(validInitialDepositPercent ? "ready" : "error");
 
   const selectedPackage = packages.find((p) => p.id === packageId) || null;
   const addonTotal = addons
     .filter((a) => selectedAddons.includes(a.id))
     .reduce((s, a) => s + a.price, 0);
-  const total = (selectedPackage?.price || 0) + addonTotal;
-  const deposit = Math.round(total * 0.3 * 100) / 100;
+  const calculatedQuote =
+    depositPercent === null
+      ? null
+      : computeQuote({
+          packagePrice: selectedPackage?.price || 0,
+          addonPrices: addons
+            .filter((a) => selectedAddons.includes(a.id))
+            .map((a) => a.price),
+          discountType: discount?.type,
+          discountValue: discount?.value,
+          depositPercent,
+        });
+  const quote = authoritativeQuote ?? calculatedQuote;
+  const total = quote?.total ?? (selectedPackage?.price || 0) + addonTotal;
+  const deposit = quote?.depositAmount ?? null;
+  const balance = quote?.balanceAmount ?? null;
+  const displayedDepositPercent = quote?.depositPercent ?? depositPercent;
+  const discountCodeReady =
+    !discountCode.trim() ||
+    discount?.code?.toLowerCase() === discountCode.trim().toLowerCase();
 
   const packageGroups = useMemo(() => {
     const allowed =
@@ -146,6 +215,28 @@ export default function BookWizard({
       .catch(() => setAuthed(false));
   }, []);
 
+  async function loadDepositSettings() {
+    setDepositSettingsStatus("loading");
+    setDepositPercent(null);
+    try {
+      const response = await fetch("/api/settings/booking");
+      const data = await response.json().catch(() => null);
+      const percent = Number(data?.depositPercent);
+      if (
+        !response.ok ||
+        !Number.isFinite(percent) ||
+        percent <= 0 ||
+        percent > 100
+      ) {
+        throw new Error("Invalid booking settings response");
+      }
+      setDepositPercent(percent);
+      setDepositSettingsStatus("ready");
+    } catch {
+      setDepositSettingsStatus("error");
+    }
+  }
+
   useEffect(() => {
     fetch("/api/packages")
       .then((r) => r.json())
@@ -174,34 +265,37 @@ export default function BookWizard({
       .catch(() => setPackages([]));
   }, [initialPackageId, brand]);
 
-  const loadAvailability = useCallback(async () => {
+  useEffect(() => {
     const from = ymd(cursor.year, cursor.month, 1);
     const to = ymd(
       cursor.year,
       cursor.month,
       new Date(cursor.year, cursor.month + 1, 0).getDate()
     );
-    const res = await fetch(`/api/availability?from=${from}&to=${to}`);
-    const data = await res.json().catch(() => null);
-    if (res.ok) {
-      setReserved(Array.isArray(data?.reserved) ? data.reserved : []);
-      setBlocked(Array.isArray(data?.blocked) ? data.blocked : []);
-    }
+    let cancelled = false;
+    fetch(`/api/availability?from=${from}&to=${to}`)
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (res.ok && !cancelled) {
+          setReserved(Array.isArray(data?.reserved) ? data.reserved : []);
+          setBlocked(Array.isArray(data?.blocked) ? data.blocked : []);
+          setTentative(Array.isArray(data?.tentative) ? data.tentative : []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setReserved([]);
+          setBlocked([]);
+          setTentative([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [cursor.month, cursor.year]);
 
   useEffect(() => {
-    loadAvailability().catch(() => {
-      setReserved([]);
-      setBlocked([]);
-    });
-  }, [loadAvailability]);
-
-  useEffect(() => {
-    if (!packageId) {
-      setAddons([]);
-      setSelectedAddons([]);
-      return;
-    }
+    if (!packageId) return;
     fetch(`/api/packages/${packageId}/addons`)
       .then((r) => r.json())
       .then((data) => {
@@ -210,26 +304,99 @@ export default function BookWizard({
         }
       })
       .catch(() => setAddons([]));
-    setSelectedAddons([]);
   }, [packageId]);
+
+  useEffect(() => {
+    const requestId = ++discountRequestId.current;
+    if (!packageId || !eventDate || discountCode.trim()) {
+      return;
+    }
+
+    let cancelled = false;
+    resolveDiscountForQuote({
+      packageId,
+      eventDate,
+      code: discountCode,
+    })
+      .then((resolved) => {
+        if (!cancelled && requestId === discountRequestId.current) {
+          setDiscount(resolved);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && requestId === discountRequestId.current) {
+          setDiscount(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled && requestId === discountRequestId.current) {
+          setDiscountLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [discountCode, eventDate, packageId]);
 
   const cells = monthMatrix(cursor.year, cursor.month);
   const todayStr = ymd(today.getFullYear(), today.getMonth(), today.getDate());
 
   function toggleAddon(id: number) {
+    setAuthoritativeQuote(null);
     setSelectedAddons((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   }
 
+  async function applyDiscountCode() {
+    if (!packageId || !eventDate) return;
+    const code = discountCode.trim();
+    const requestId = ++discountRequestId.current;
+    setDiscountLoading(true);
+    setDiscountError("");
+    try {
+      const resolved = await resolveDiscountForQuote({
+        packageId,
+        eventDate,
+        code,
+      });
+      if (requestId === discountRequestId.current) {
+        setDiscount(resolved);
+      }
+    } catch (err) {
+      if (requestId === discountRequestId.current) {
+        setDiscount(null);
+        setDiscountError(
+          err instanceof Error ? err.message : "Could not apply discount"
+        );
+      }
+    } finally {
+      if (requestId === discountRequestId.current) {
+        setDiscountLoading(false);
+      }
+    }
+  }
+
   async function submitBooking() {
     setError("");
+    if (depositSettingsStatus !== "ready" || depositPercent === null) {
+      setError(
+        "Deposit settings are unavailable. Retry loading them before booking."
+      );
+      return;
+    }
+    if (!quote) {
+      setError("Your quote is unavailable. Please review your selections.");
+      return;
+    }
     if (!authed) {
       router.push(`/login?next=${encodeURIComponent(bookPath)}`);
       return;
     }
     if (
       !packageId ||
+      !selectedPackage ||
       !eventDate ||
       !contactName.trim() ||
       !contactPhone.trim() ||
@@ -243,6 +410,29 @@ export default function BookWizard({
     }
     setLoading(true);
     try {
+      const freshDiscount = await resolveDiscountForQuote({
+        packageId,
+        eventDate,
+        code: discountCode,
+      });
+      const freshQuote = computeQuote({
+        packagePrice: selectedPackage.price,
+        addonPrices: addons
+          .filter((addon) => selectedAddons.includes(addon.id))
+          .map((addon) => addon.price),
+        discountType: freshDiscount?.type,
+        discountValue: freshDiscount?.value,
+        depositPercent,
+      });
+      if (!authoritativeQuote && !quotesMatch(quote, freshQuote)) {
+        setDiscount(freshDiscount);
+        setDiscountError("");
+        setError(
+          "Your quote changed while you were reviewing it. Please review the updated totals and submit again."
+        );
+        return;
+      }
+
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -257,9 +447,43 @@ export default function BookWizard({
           event_province: province.trim(),
           event_notes: notes.trim(),
           addon_ids: selectedAddons,
+          discountCode: discountCode.trim() || undefined,
+          expectedTotal: quote.total,
+          expectedDeposit: quote.depositAmount,
+          expectedDepositPercent: quote.depositPercent,
+          expectedDiscountAmount: quote.discountAmount,
         }),
       });
       const data = await res.json().catch(() => null);
+      if (res.status === 409 && data?.code === "QUOTE_CHANGED") {
+        const nextQuote = data.quote;
+        if (
+          nextQuote &&
+          [
+            nextQuote.subtotal,
+            nextQuote.discountAmount,
+            nextQuote.total,
+            nextQuote.depositAmount,
+            nextQuote.balanceAmount,
+            nextQuote.depositPercent,
+          ].every((value) => Number.isFinite(value))
+        ) {
+          setAuthoritativeQuote({
+            subtotal: Number(nextQuote.subtotal),
+            discountAmount: Number(nextQuote.discountAmount),
+            total: Number(nextQuote.total),
+            depositAmount: Number(nextQuote.depositAmount),
+            balanceAmount: Number(nextQuote.balanceAmount),
+            depositPercent: Number(nextQuote.depositPercent),
+          });
+        }
+        setDiscount(freshDiscount);
+        setDiscountError("");
+        setError(
+          "Your quote changed while you were reviewing it. Please review the updated totals and submit again."
+        );
+        return;
+      }
       if (!res.ok) {
         throw new Error(
           (data && typeof data.error === "string" && data.error) ||
@@ -340,6 +564,25 @@ export default function BookWizard({
         </p>
       )}
 
+      {depositSettingsStatus === "error" && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+        >
+          <span>
+            Deposit settings could not be loaded. Review and booking are
+            unavailable until they load successfully.
+          </span>
+          <button
+            type="button"
+            onClick={() => void loadDepositSettings()}
+            className="border border-red-300/40 px-4 py-2 text-[10px] tracking-[0.18em] uppercase text-red-100 transition hover:border-red-200"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="border border-white/10 bg-gradient-to-b from-white/[0.04] to-transparent p-5 sm:p-7">
         {step === 0 && (
           <div className="grid gap-8 lg:grid-cols-[minmax(0,280px)_1fr] lg:items-start">
@@ -404,6 +647,7 @@ export default function BookWizard({
                     if (!day) return <div key={`e-${idx}`} className="h-8" />;
                     const date = ymd(cursor.year, cursor.month, day);
                     const isReserved = reserved.includes(date);
+                    const isTentative = tentative.includes(date);
                     const isBlocked = blocked.includes(date) || date < todayStr;
                     const unavailable = isReserved || isBlocked;
                     const selected = eventDate === date;
@@ -417,9 +661,18 @@ export default function BookWizard({
                             ? "Already reserved"
                             : isBlocked
                               ? "Unavailable"
+                              : isTentative
+                                ? "Tentative — subject to confirmation"
                               : undefined
                         }
-                        onClick={() => setEventDate(date)}
+                        onClick={() => {
+                          setEventDate(date);
+                          setAuthoritativeQuote(null);
+                          setDiscountCode("");
+                          setDiscount(null);
+                          setDiscountError("");
+                          setDiscountLoading(true);
+                        }}
                         className={`relative flex h-8 items-center justify-center text-xs transition ${
                           selected
                             ? "bg-[#E5A93C] text-black"
@@ -427,6 +680,8 @@ export default function BookWizard({
                               ? "cursor-not-allowed bg-[#E5A93C]/20 text-[#E5A93C]"
                               : isBlocked
                                 ? "cursor-not-allowed text-white/20 line-through"
+                                : isTentative
+                                  ? "border border-sky-400/50 bg-sky-400/10 text-sky-200 hover:bg-sky-400/20"
                                 : "text-white/85 hover:bg-white/10"
                         }`}
                       >
@@ -453,6 +708,10 @@ export default function BookWizard({
                   Closed
                 </span>
                 <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 border border-sky-400/60 bg-sky-400/10" />
+                  Tentative
+                </span>
+                <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 bg-[#E5A93C]" />
                   Selected
                 </span>
@@ -467,6 +726,14 @@ export default function BookWizard({
                 <p className="mt-2 font-display text-3xl font-light text-white">
                   {eventDate ? formatDisplayDate(eventDate) : "—"}
                 </p>
+                {eventDate && tentative.includes(eventDate) && (
+                  <p
+                    role="status"
+                    className="mt-3 border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-sm text-sky-100"
+                  >
+                    This date is held tentatively and is subject to confirmation.
+                  </p>
+                )}
                 {!eventDate && (
                   <p className="mt-3 max-w-sm text-sm text-[#8E8E93]">
                     Tap an available day on the calendar to lock your wedding date.
@@ -524,7 +791,16 @@ export default function BookWizard({
                         <button
                           key={pkg.id}
                           type="button"
-                          onClick={() => setPackageId(pkg.id)}
+                          onClick={() => {
+                            setPackageId(pkg.id);
+                            setAuthoritativeQuote(null);
+                            setAddons([]);
+                            setSelectedAddons([]);
+                            setDiscountCode("");
+                            setDiscount(null);
+                            setDiscountError("");
+                            setDiscountLoading(true);
+                          }}
                           className={`relative border px-4 py-4 text-left transition ${
                             active
                               ? "border-[#E5A93C] bg-[#E5A93C]/10"
@@ -595,7 +871,13 @@ export default function BookWizard({
                 <span className="text-white">{formatLKR(total)}</span>
                 <span className="mx-2 text-white/20">·</span>
                 Deposit{" "}
-                <span className="text-[#E5A93C]">{formatLKR(deposit)}</span>
+                <span className="text-[#E5A93C]">
+                  {deposit === null
+                    ? depositSettingsStatus === "loading"
+                      ? "Loading…"
+                      : "Unavailable"
+                    : formatLKR(deposit)}
+                </span>
               </p>
               <div className="flex gap-2">
                 <button type="button" onClick={() => setStep(0)} className={btnGhost}>
@@ -736,6 +1018,8 @@ export default function BookWizard({
               <button
                 type="button"
                 disabled={
+                  depositSettingsStatus !== "ready" ||
+                  depositPercent === null ||
                   !contactName.trim() ||
                   !contactPhone.trim() ||
                   !contactEmail.trim() ||
@@ -752,7 +1036,11 @@ export default function BookWizard({
           </div>
         )}
 
-        {step === 3 && (
+        {step === 3 &&
+          depositSettingsStatus === "ready" &&
+          depositPercent !== null &&
+          deposit !== null &&
+          balance !== null && (
           <div className="mx-auto max-w-lg space-y-5">
             <div>
               <p className="text-[10px] tracking-[0.22em] uppercase text-[#E5A93C]">
@@ -761,9 +1049,17 @@ export default function BookWizard({
               <h2 className="mt-1 font-display text-2xl font-light">Review</h2>
               <p className="mt-2 text-sm text-[#8E8E93]">
                 To confirm this booking request, pay a{" "}
-                <span className="text-[#E5A93C]">30% advance deposit</span> now.
+                <span className="text-[#E5A93C]">
+                  {displayedDepositPercent}% advance deposit
+                </span>{" "}
+                now.
                 The remaining balance is due after photographer approval.
               </p>
+              {tentative.includes(eventDate) && (
+                <p className="mt-3 border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-sm text-sky-100">
+                  This date is held tentatively and is subject to confirmation.
+                </p>
+              )}
             </div>
             <dl className="divide-y divide-white/10 border border-white/10">
               {[
@@ -795,13 +1091,84 @@ export default function BookWizard({
               ))}
             </dl>
 
+            <div className="border border-white/10 p-4">
+              <label className="block">
+                <span className="mb-2 block text-[10px] tracking-[0.2em] uppercase text-[#8E8E93]">
+                  Discount code (optional)
+                </span>
+                <div className="flex gap-2">
+                  <input
+                    value={discountCode}
+                    onChange={(e) => {
+                      const nextCode = e.target.value.toUpperCase();
+                      discountRequestId.current += 1;
+                      setAuthoritativeQuote(null);
+                      setDiscountCode(nextCode);
+                      setDiscount(null);
+                      setDiscountError("");
+                      setDiscountLoading(
+                        !nextCode.trim() && Boolean(packageId && eventDate)
+                      );
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void applyDiscountCode();
+                      }
+                    }}
+                    placeholder="Enter code"
+                    className={fieldClass}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void applyDiscountCode()}
+                    disabled={discountLoading || !discountCode.trim()}
+                    className={btnGhost}
+                  >
+                    {discountLoading ? "Checking…" : "Apply"}
+                  </button>
+                </div>
+              </label>
+              {discount && (
+                <p className="mt-2 text-sm text-[#E5A93C]">
+                  {discount.name} applied
+                  {!discount.code ? " automatically" : ""}.
+                </p>
+              )}
+              {discountError && (
+                <p className="mt-2 text-sm text-red-300">{discountError}</p>
+              )}
+            </div>
+
             <div className="space-y-2 border border-[#E5A93C]/35 bg-[#E5A93C]/10 p-4">
               <div className="flex justify-between gap-4 text-sm">
-                <span className="text-[#8E8E93]">Package total</span>
+                <span className="text-[#8E8E93]">Package</span>
+                <span className="text-white">
+                  {formatLKR(selectedPackage?.price || 0)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4 text-sm">
+                <span className="text-[#8E8E93]">Add-ons</span>
+                <span className="text-white">{formatLKR(addonTotal)}</span>
+              </div>
+              {quote && quote.discountAmount > 0 && (
+                <div className="flex justify-between gap-4 text-sm">
+                  <span className="text-[#E5A93C]">
+                    Discount{discount?.name ? ` · ${discount.name}` : ""}
+                  </span>
+                  <span className="text-[#E5A93C]">
+                    − {formatLKR(quote.discountAmount)}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between gap-4 border-t border-[#E5A93C]/25 pt-2 text-sm">
+                <span className="text-[#8E8E93]">Total</span>
                 <span className="text-white">{formatLKR(total)}</span>
               </div>
               <div className="flex justify-between gap-4 text-sm">
-                <span className="text-[#8E8E93]">Advance deposit (30%)</span>
+                <span className="text-[#8E8E93]">
+                  Advance deposit ({displayedDepositPercent}%)
+                </span>
                 <span className="font-medium text-[#E5A93C]">
                   {formatLKR(deposit)}
                 </span>
@@ -809,7 +1176,7 @@ export default function BookWizard({
               <div className="flex justify-between gap-4 border-t border-[#E5A93C]/25 pt-2 text-sm">
                 <span className="text-[#8E8E93]">Remaining after deposit</span>
                 <span className="text-white">
-                  {formatLKR(Math.max(0, total - deposit))}
+                  {formatLKR(balance)}
                 </span>
               </div>
             </div>
@@ -826,7 +1193,12 @@ export default function BookWizard({
               </button>
               <button
                 type="button"
-                disabled={loading}
+                disabled={
+                  loading ||
+                  discountLoading ||
+                  depositSettingsStatus !== "ready" ||
+                  !discountCodeReady
+                }
                 onClick={submitBooking}
                 className={btnGold}
               >

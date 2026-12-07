@@ -96,6 +96,16 @@ export default async function InvoicePage({
               <td className="py-3 text-right">{formatLKR(a.price)}</td>
             </tr>
           ))}
+          {booking.discount_amount > 0 && (
+            <tr className="border-b border-black/10">
+              <td className="py-3">
+                Discount{booking.discount_label ? `: ${booking.discount_label}` : ""}
+              </td>
+              <td className="py-3 text-right">
+                − {formatLKR(booking.discount_amount)}
+              </td>
+            </tr>
+          )}
           <tr className="border-b border-black/15">
             <td className="py-3 font-medium">Total</td>
             <td className="py-3 text-right font-medium">

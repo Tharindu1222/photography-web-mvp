@@ -1,5 +1,8 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { getPool, type Booking, type BookingAddonSnapshot } from "@/lib/db";
+import { money } from "@/lib/money";
+
+export { money } from "@/lib/money";
 
 export const DEPOSIT_PERCENT = 30;
 
@@ -18,10 +21,6 @@ export function parseAddonsJson(
     }
   }
   return [];
-}
-
-export function money(n: number): number {
-  return Math.round(n * 100) / 100;
 }
 
 export function remainingBalance(
@@ -54,6 +53,16 @@ export async function getBookingPaidTotal(bookingId: number): Promise<number> {
 
 export function calcDeposit(total: number, percent = DEPOSIT_PERCENT): number {
   return money((total * percent) / 100);
+}
+
+export async function getDepositPercent(): Promise<number> {
+  const pool = getPool();
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT setting_value FROM site_settings WHERE setting_key = 'deposit_percent' LIMIT 1"
+  );
+  const n = Number(rows[0]?.setting_value);
+  if (!Number.isFinite(n) || n <= 0 || n > 100) return DEPOSIT_PERCENT;
+  return n;
 }
 
 export function toDateOnly(value: string | Date): string {
@@ -91,6 +100,7 @@ export function mapBookingRow(row: BookingRow): BookingRow {
     total_amount: Number(row.total_amount),
     deposit_amount: Number(row.deposit_amount),
     deposit_percent: Number(row.deposit_percent),
+    discount_amount: Number(row.discount_amount || 0),
     addons_json: parseAddonsJson(row.addons_json),
     event_date: toDateOnly(row.event_date as string | Date),
   };
@@ -102,7 +112,9 @@ export async function isDateUnavailable(
 ): Promise<boolean> {
   const pool = getPool();
   const [blocks] = await pool.query<RowDataPacket[]>(
-    "SELECT id FROM availability_blocks WHERE block_date = :d LIMIT 1",
+    `SELECT id FROM availability_blocks
+     WHERE block_date = :d AND block_type = 'blocked'
+     LIMIT 1`,
     { d: eventDate }
   );
   if (blocks.length > 0) return true;
@@ -133,6 +145,7 @@ export async function isDateUnavailable(
 export type AvailabilityRange = {
   reserved: string[];
   blocked: string[];
+  tentative: string[];
   unavailable: string[];
 };
 
@@ -142,7 +155,7 @@ export async function getAvailabilityRange(
 ): Promise<AvailabilityRange> {
   const pool = getPool();
   const [blockRows] = await pool.query<RowDataPacket[]>(
-    `SELECT block_date AS d FROM availability_blocks
+    `SELECT block_date AS d, block_type FROM availability_blocks
      WHERE block_date BETWEEN :from AND :to`,
     { from, to }
   );
@@ -155,13 +168,24 @@ export async function getAvailabilityRange(
   );
 
   const blocked = Array.from(
-    new Set(blockRows.map((r) => toDateOnly(r.d as string | Date)))
+    new Set(
+      blockRows
+        .filter((r) => r.block_type === "blocked")
+        .map((r) => toDateOnly(r.d as string | Date))
+    )
+  ).sort();
+  const tentative = Array.from(
+    new Set(
+      blockRows
+        .filter((r) => r.block_type === "tentative")
+        .map((r) => toDateOnly(r.d as string | Date))
+    )
   ).sort();
   const reserved = Array.from(
     new Set(bookingRows.map((r) => toDateOnly(r.d as string | Date)))
   ).sort();
   const unavailable = Array.from(new Set([...blocked, ...reserved])).sort();
-  return { reserved, blocked, unavailable };
+  return { reserved, blocked, tentative, unavailable };
 }
 
 export async function getUnavailableDates(
@@ -205,14 +229,21 @@ export async function insertBooking(params: {
   addons: BookingAddonSnapshot[];
   totalAmount: number;
   depositAmount: number;
+  depositPercent?: number;
+  discountId?: number | null;
+  discountLabel?: string;
+  discountAmount?: number;
 }): Promise<number> {
   const pool = getPool();
+  const depositPercent = params.depositPercent ?? (await getDepositPercent());
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
 
     const [blocks] = await conn.query<RowDataPacket[]>(
-      "SELECT id FROM availability_blocks WHERE block_date = :d LIMIT 1 FOR UPDATE",
+      `SELECT id FROM availability_blocks
+       WHERE block_date = :d AND block_type = 'blocked'
+       LIMIT 1 FOR UPDATE`,
       { d: params.eventDate }
     );
     if (blocks.length > 0) {
@@ -235,13 +266,15 @@ export async function insertBooking(params: {
          customer_id, package_id, event_date,
          contact_name, contact_phone, contact_email,
          event_location, event_city, event_province, event_notes,
-         status, package_price, addons_json, total_amount, deposit_amount, deposit_percent
+         status, package_price, addons_json, total_amount, deposit_amount, deposit_percent,
+         discount_id, discount_label, discount_amount
        ) VALUES (
          :customer_id, :package_id, :event_date,
          :contact_name, :contact_phone, :contact_email,
          :event_location, :event_city, :event_province, :event_notes,
          'pending_payment', :package_price, CAST(:addons_json AS JSON),
-         :total_amount, :deposit_amount, :deposit_percent
+         :total_amount, :deposit_amount, :deposit_percent,
+         :discount_id, :discount_label, :discount_amount
        )`,
       {
         customer_id: params.customerId,
@@ -258,7 +291,10 @@ export async function insertBooking(params: {
         addons_json: JSON.stringify(params.addons),
         total_amount: params.totalAmount,
         deposit_amount: params.depositAmount,
-        deposit_percent: DEPOSIT_PERCENT,
+        deposit_percent: depositPercent,
+        discount_id: params.discountId ?? null,
+        discount_label: params.discountLabel ?? "",
+        discount_amount: params.discountAmount ?? 0,
       }
     );
 

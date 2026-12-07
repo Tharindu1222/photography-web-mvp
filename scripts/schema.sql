@@ -113,6 +113,31 @@ CREATE TABLE IF NOT EXISTS packages (
   INDEX idx_category (category)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS discounts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(255) NOT NULL,
+  code VARCHAR(64) NULL,
+  type ENUM('percent','fixed') NOT NULL DEFAULT 'percent',
+  value DECIMAL(12,2) NOT NULL,
+  starts_at DATE NULL,
+  ends_at DATE NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  package_id INT UNSIGNED NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_discounts_code (code),
+  CONSTRAINT fk_discounts_package FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS email_templates (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  template_key VARCHAR(64) NOT NULL,
+  subject VARCHAR(255) NOT NULL,
+  body_html MEDIUMTEXT NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_email_templates_key (template_key)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS page_blocks (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   group_key VARCHAR(32) NOT NULL,
@@ -159,6 +184,7 @@ CREATE TABLE IF NOT EXISTS customers (
   email VARCHAR(255) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   phone VARCHAR(64) NOT NULL DEFAULT '',
+  google_sub VARCHAR(255) NULL UNIQUE,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_customers_email (email)
 ) ENGINE=InnoDB;
@@ -181,6 +207,7 @@ CREATE TABLE IF NOT EXISTS availability_blocks (
   block_date DATE NOT NULL,
   reason VARCHAR(255) NOT NULL DEFAULT '',
   created_by_admin VARCHAR(255) NOT NULL DEFAULT '',
+  block_type ENUM('blocked','tentative') NOT NULL DEFAULT 'blocked',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_availability_blocks_date (block_date)
 ) ENGINE=InnoDB;
@@ -201,6 +228,7 @@ CREATE TABLE IF NOT EXISTS bookings (
     'pending_payment',
     'deposit_paid',
     'confirmed',
+    'completed',
     'declined',
     'cancelled'
   ) NOT NULL DEFAULT 'pending_payment',
@@ -209,6 +237,9 @@ CREATE TABLE IF NOT EXISTS bookings (
   total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
   deposit_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
   deposit_percent DECIMAL(5,2) NOT NULL DEFAULT 30.00,
+  discount_id INT UNSIGNED NULL,
+  discount_label VARCHAR(255) NOT NULL DEFAULT '',
+  discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_bookings_customer (customer_id),
@@ -236,3 +267,17 @@ CREATE TABLE IF NOT EXISTS payments (
   CONSTRAINT fk_payments_booking
     FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+INSERT INTO site_settings (setting_key, setting_value) VALUES ('deposit_percent', '30')
+ON DUPLICATE KEY UPDATE setting_key = setting_key;
+
+INSERT INTO email_templates (template_key, subject, body_html) VALUES
+('welcome', 'Welcome to Velvet Keepsake', '<p>Hi {{name}},</p><p>Your account is ready.</p>'),
+('booking_created_customer', 'Booking received', '<p>Hi {{name}},</p><p>Booking #{{bookingId}} for {{eventDate}}.</p>'),
+('booking_created_admin', 'New booking', '<p>New booking #{{bookingId}} from {{name}}.</p>'),
+('deposit_received', 'Deposit received', '<p>Deposit received for booking #{{bookingId}}.</p>'),
+('booking_confirmed', 'Booking confirmed', '<p>Your booking #{{bookingId}} is confirmed.</p>'),
+('booking_declined', 'Booking update', '<p>Booking #{{bookingId}} was declined.</p>'),
+('balance_paid', 'Balance paid', '<p>Balance paid for booking #{{bookingId}}.</p>'),
+('shoot_completed', 'Your shoot is complete', '<p>Hi {{name}},</p><p>Your {{packageName}} shoot on {{eventDate}} (booking #{{bookingId}}) is marked complete.</p><p>{{paymentNote}}</p><p><a href="{{accountUrl}}">View booking</a></p>')
+ON DUPLICATE KEY UPDATE template_key = template_key;

@@ -76,6 +76,27 @@ function IconInquiries({ className }: { className?: string }) {
   );
 }
 
+function IconEmail({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <rect
+        x="3.75"
+        y="5.75"
+        width="16.5"
+        height="12.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d="m4.5 7 7.5 6 7.5-6"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function IconHero({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
@@ -178,6 +199,35 @@ function IconPackages({ className }: { className?: string }) {
   );
 }
 
+function IconDiscounts({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path
+        d="M5 5h14v14H5zM8 16 16 8"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      <circle cx="8.5" cy="8.5" r="1" fill="currentColor" />
+      <circle cx="15.5" cy="15.5" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function IconReports({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path
+        d="M5 19.25V12.5h3.5v6.75H5Zm5.25 0V7.75h3.5v11.5h-3.5Zm5.25 0V4.75H19v14.5h-3.5Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function IconShutter({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
@@ -201,7 +251,14 @@ const NAV_SECTIONS: NavSection[] = [
       { href: "/admin/bookings", label: "Bookings", icon: IconBookings },
       { href: "/admin/customers", label: "Customers", icon: IconCustomers },
       { href: "/admin/calendar", label: "Calendar", icon: IconCalendar },
+      { href: "/admin/discounts", label: "Discounts", icon: IconDiscounts },
+      { href: "/admin/reports", label: "Reports", icon: IconReports },
       { href: "/admin/inquiries", label: "Inquiries", icon: IconInquiries },
+      {
+        href: "/admin/email-templates",
+        label: "Email Templates",
+        icon: IconEmail,
+      },
     ],
   },
   {

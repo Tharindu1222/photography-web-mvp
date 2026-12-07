@@ -3,10 +3,12 @@ import { z } from "zod";
 import { getPool, type BookingAddonSnapshot, type PackageAddon } from "@/lib/db";
 import { getCustomerSession } from "@/lib/customer-auth";
 import {
-  calcDeposit,
+  getDepositPercent,
   insertBooking,
   money,
 } from "@/lib/bookings";
+import { resolveDiscount } from "@/lib/discounts";
+import { computeQuote } from "@/lib/pricing";
 import { handleRouteError, jsonError } from "@/lib/api";
 import {
   adminNotifyEmail,
@@ -27,7 +29,14 @@ const schema = z.object({
   event_province: z.string().trim().min(2).max(128),
   event_notes: z.string().trim().max(5000).optional().default(""),
   addon_ids: z.array(z.number().int().positive()).max(50).optional().default([]),
+  discountCode: z.string().trim().max(64).optional(),
+  expectedTotal: z.number().finite().nonnegative().optional(),
+  expectedDeposit: z.number().finite().nonnegative().optional(),
+  expectedDepositPercent: z.number().finite().positive().max(100).optional(),
+  expectedDiscountAmount: z.number().finite().nonnegative().optional(),
 });
+
+const QUOTE_TOLERANCE = 0.009;
 
 export async function POST(request: Request) {
   const session = await getCustomerSession();
@@ -38,7 +47,9 @@ export async function POST(request: Request) {
     const today = new Date();
     const todayStr = today.toISOString().slice(0, 10);
     if (body.event_date < todayStr) {
-      return jsonError("Event date must be today or later", 400);
+      return jsonError("Event date must be today or later", 400, {
+        code: "INVALID_DATE_RANGE",
+      });
     }
 
     const pool = getPool();
@@ -75,9 +86,65 @@ export async function POST(request: Request) {
     }
 
     const packagePrice = money(Number(pkg.price));
-    const addonsTotal = money(addons.reduce((sum, a) => sum + a.price, 0));
-    const totalAmount = money(packagePrice + addonsTotal);
-    const depositAmount = calcDeposit(totalAmount);
+    const depositPercent = await getDepositPercent();
+    let discount;
+    try {
+      discount = await resolveDiscount({
+        code: body.discountCode,
+        packageId: body.package_id,
+        onDate: body.event_date,
+      });
+    } catch (err) {
+      if (
+        typeof err === "object" &&
+        err &&
+        "code" in err &&
+        (err as { code: string }).code === "INVALID_DISCOUNT"
+      ) {
+        return jsonError("Invalid or unavailable discount code", 400, {
+          code: "INVALID_DISCOUNT",
+        });
+      }
+      throw err;
+    }
+    const quote = computeQuote({
+      packagePrice,
+      addonPrices: addons.map((addon) => addon.price),
+      discountType: discount?.type,
+      discountValue: discount?.value,
+      depositPercent,
+    });
+    const totalAmount = quote.total;
+    const depositAmount = quote.depositAmount;
+
+    const expectedQuote = [
+      [body.expectedTotal, quote.total],
+      [body.expectedDeposit, quote.depositAmount],
+      [body.expectedDepositPercent, quote.depositPercent],
+      [body.expectedDiscountAmount, quote.discountAmount],
+    ] as const;
+    if (
+      expectedQuote.some(
+        ([expected, authoritative]) =>
+          expected !== undefined &&
+          Math.abs(expected - authoritative) > QUOTE_TOLERANCE
+      )
+    ) {
+      return jsonError(
+        "Your quote changed. Please review the updated totals.",
+        409,
+        {
+          code: "QUOTE_CHANGED",
+          quote,
+          subtotal: quote.subtotal,
+          total: quote.total,
+          deposit: quote.depositAmount,
+          balance: quote.balanceAmount,
+          depositPercent: quote.depositPercent,
+          discountAmount: quote.discountAmount,
+        }
+      );
+    }
 
     let bookingId: number;
     try {
@@ -96,6 +163,10 @@ export async function POST(request: Request) {
         addons,
         totalAmount,
         depositAmount,
+        depositPercent,
+        discountId: discount?.id ?? null,
+        discountLabel: discount?.name ?? "",
+        discountAmount: quote.discountAmount,
       });
     } catch (err) {
       if (
@@ -104,7 +175,9 @@ export async function POST(request: Request) {
         "code" in err &&
         (err as { code: string }).code === "DATE_UNAVAILABLE"
       ) {
-        return jsonError("That date is unavailable", 409);
+        return jsonError("That date is unavailable", 409, {
+          code: "DATE_UNAVAILABLE",
+        });
       }
       throw err;
     }
@@ -143,6 +216,8 @@ export async function POST(request: Request) {
         total_amount: totalAmount,
         deposit_amount: depositAmount,
         package_name: pkg.name,
+        discount_label: discount?.name ?? "",
+        discount_amount: quote.discountAmount,
       },
       { status: 201 }
     );

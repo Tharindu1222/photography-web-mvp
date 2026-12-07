@@ -26,6 +26,8 @@ type Booking = {
   package_price: number;
   total_amount: number;
   deposit_amount: number;
+  discount_label: string;
+  discount_amount: number;
   addons_json: Array<{ id: number; name: string; price: number }>;
   payments: Payment[];
   paid_total: number;
@@ -57,7 +59,9 @@ export default function BookingDetailClient({ booking }: { booking: Booking }) {
   const remaining = booking.remaining;
   const canPayBalance =
     remaining > 0 &&
-    (booking.status === "deposit_paid" || booking.status === "confirmed");
+    (booking.status === "deposit_paid" ||
+      booking.status === "confirmed" ||
+      booking.status === "completed");
 
   const successPayments = booking.payments.filter(
     (p) => p.status === "success" || p.status === "2" || p.status === "paid"
@@ -82,6 +86,22 @@ export default function BookingDetailClient({ booking }: { booking: Booking }) {
           <p className="border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
             Your booking is confirmed by the photographer.
           </p>
+        )}
+        {booking.status === "completed" && (
+          <div className="space-y-2">
+            <p className="border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
+              Your shoot is marked complete.
+            </p>
+            {remaining > 0 ? (
+              <p className="border border-[#E5A93C]/35 bg-[#E5A93C]/10 px-3 py-2 text-sm text-[#E5A93C]">
+                A balance of {formatLKR(remaining)} is still outstanding.
+              </p>
+            ) : (
+              <p className="border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
+                Payment is fully settled. Thank you.
+              </p>
+            )}
+          </div>
         )}
         {booking.status === "declined" && (
           <p className="border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
@@ -119,6 +139,12 @@ export default function BookingDetailClient({ booking }: { booking: Booking }) {
               + {a.name}: {formatLKR(a.price)}
             </li>
           ))}
+          {booking.discount_amount > 0 && (
+            <li className="text-[#E5A93C]">
+              − Discount{booking.discount_label ? ` (${booking.discount_label})` : ""}:{" "}
+              {formatLKR(booking.discount_amount)}
+            </li>
+          )}
         </ul>
       </div>
 

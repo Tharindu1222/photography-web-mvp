@@ -38,9 +38,16 @@ export async function GET(
 
     const [bookings] = await pool.query<RowDataPacket[]>(
       `SELECT b.id, b.status, b.event_date, b.total_amount, b.deposit_amount,
-              p.name AS package_name
+              p.name AS package_name,
+              COALESCE(pay.paid_total, 0) AS paid_total
        FROM bookings b
        JOIN packages p ON p.id = b.package_id
+       LEFT JOIN (
+         SELECT booking_id, SUM(amount) AS paid_total
+         FROM payments
+         WHERE status = 'success'
+         GROUP BY booking_id
+       ) pay ON pay.booking_id = b.id
        WHERE b.customer_id = :id
        ORDER BY b.created_at DESC
        LIMIT 20`,
@@ -53,14 +60,23 @@ export async function GET(
       email: String(customer.email || ""),
       phone: String(customer.phone || ""),
       created_at: String(customer.created_at || ""),
-      bookings: bookings.map((b) => ({
-        id: Number(b.id),
-        status: String(b.status),
-        event_date: String(b.event_date).slice(0, 10),
-        package_name: String(b.package_name || ""),
-        total_amount: Number(b.total_amount),
-        deposit_amount: Number(b.deposit_amount),
-      })),
+      bookings: bookings.map((b) => {
+        const total = Number(b.total_amount);
+        const deposit = Number(b.deposit_amount);
+        const paid = Number(b.paid_total || 0);
+        const remaining = Math.max(0, Math.round((total - paid) * 100) / 100);
+        return {
+          id: Number(b.id),
+          status: String(b.status),
+          event_date: String(b.event_date).slice(0, 10),
+          package_name: String(b.package_name || ""),
+          total_amount: total,
+          deposit_amount: deposit,
+          paid_total: paid,
+          remaining_balance: remaining,
+          fully_paid: remaining <= 0 && paid > 0,
+        };
+      }),
     });
   } catch (err) {
     return handleRouteError(err, "Could not load customer");

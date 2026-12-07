@@ -16,7 +16,9 @@ export async function GET(request: Request) {
       to: url.searchParams.get("to"),
     });
     if (parsed.to < parsed.from) {
-      return jsonError("`to` must be on or after `from`", 400);
+      return jsonError("`to` must be on or after `from`", 400, {
+        code: "INVALID_DATE_RANGE",
+      });
     }
     const range = await getAvailabilityRange(parsed.from, parsed.to);
     return NextResponse.json(range);

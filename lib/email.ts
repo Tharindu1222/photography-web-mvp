@@ -1,10 +1,15 @@
 import { Resend } from "resend";
 import { brand } from "@/lib/content";
+import { renderEmailTemplate } from "@/lib/email-templates";
 
 type MailPayload = {
   to: string;
   subject: string;
   html: string;
+  template?: {
+    key: string;
+    vars: Record<string, string>;
+  };
 };
 
 function resendConfigured() {
@@ -84,17 +89,31 @@ export async function sendEmail(payload: MailPayload): Promise<SendEmailResult> 
     return { delivered: false, via: "console" };
   }
 
+  let outgoing = payload;
+  if (payload.template) {
+    const rendered = await renderEmailTemplate(
+      payload.template.key,
+      payload.template.vars,
+      { subject: payload.subject, html: payload.html }
+    );
+    outgoing = {
+      ...payload,
+      subject: rendered.subject,
+      html: wrapEmail(rendered.html),
+    };
+  }
+
   if (!resendConfigured()) {
-    logEmailFallback(payload, "dev");
+    logEmailFallback(outgoing, "dev");
     return { delivered: false, via: "console" };
   }
 
   const resend = new Resend(process.env.RESEND_API_KEY);
   const { error } = await resend.emails.send({
     from: mailFrom(),
-    to: payload.to,
-    subject: payload.subject,
-    html: payload.html,
+    to: outgoing.to,
+    subject: outgoing.subject,
+    html: outgoing.html,
   });
 
   if (!error) {
@@ -107,7 +126,7 @@ export async function sendEmail(payload: MailPayload): Promise<SendEmailResult> 
     /verify a domain/i.test(msg);
 
   if (sandboxBlocked) {
-    logEmailFallback(payload, "resend-sandbox");
+    logEmailFallback(outgoing, "resend-sandbox");
     return { delivered: false, via: "console" };
   }
 
@@ -126,7 +145,7 @@ export function bookingDepositReceivedEmail(opts: {
   return {
     to: "",
     subject: `Deposit received — booking #${opts.bookingId}`,
-    html: wrapEmail(`
+    html: `
       <p>Hi ${escapeHtml(opts.customerName)},</p>
       <p>We received your deposit of <strong>Rs. ${opts.depositAmount.toLocaleString("en-LK")}</strong>
       for booking <strong>#${opts.bookingId}</strong> on <strong>${escapeHtml(opts.eventDate)}</strong>.</p>
@@ -135,7 +154,19 @@ export function bookingDepositReceivedEmail(opts: {
       <p>Your order is now <strong>waiting for photographer approval</strong>.
       We will email you once it is confirmed.</p>
       <p><a href="${accountUrl}" style="color:#E5A93C;">View booking</a></p>
-    `),
+    `,
+    template: {
+      key: "deposit_received",
+      vars: {
+        name: opts.customerName,
+        bookingId: String(opts.bookingId),
+        eventDate: opts.eventDate,
+        depositAmount: opts.depositAmount.toLocaleString("en-LK"),
+        totalAmount: opts.totalAmount.toLocaleString("en-LK"),
+        remainingAmount: remaining.toLocaleString("en-LK"),
+        accountUrl,
+      },
+    },
   };
 }
 
@@ -155,13 +186,65 @@ export function bookingStatusEmail(opts: {
   return {
     to: "",
     subject: `Booking #${opts.bookingId} ${label}`,
-    html: wrapEmail(`
+    html: `
       <p>Hi ${escapeHtml(opts.customerName)},</p>
       <p>Your booking <strong>#${opts.bookingId}</strong> for
       <strong>${escapeHtml(opts.eventDate)}</strong> has been
       <strong>${label}</strong> by the photographer.</p>
       ${extra}
-    `),
+    `,
+    template: {
+      key:
+        opts.status === "confirmed"
+          ? "booking_confirmed"
+          : "booking_declined",
+      vars: {
+        name: opts.customerName,
+        bookingId: String(opts.bookingId),
+        eventDate: opts.eventDate,
+        status: label,
+        accountUrl,
+      },
+    },
+  };
+}
+
+export function shootCompletedEmail(opts: {
+  customerName: string;
+  bookingId: number;
+  eventDate: string;
+  packageName: string;
+  remainingAmount: number;
+}): MailPayload {
+  const accountUrl = `${appOrigin()}/account/bookings/${opts.bookingId}`;
+  const remaining = Math.max(0, opts.remainingAmount);
+  const paymentNote =
+    remaining > 0
+      ? `A balance of Rs. ${remaining.toLocaleString("en-LK")} is still outstanding on this booking.`
+      : "Payment for this booking is fully settled. Thank you.";
+  return {
+    to: "",
+    subject: `Shoot complete — booking #${opts.bookingId}`,
+    html: `
+      <p>Hi ${escapeHtml(opts.customerName)},</p>
+      <p>Your <strong>${escapeHtml(opts.packageName)}</strong> shoot on
+      <strong>${escapeHtml(opts.eventDate)}</strong> (booking
+      <strong>#${opts.bookingId}</strong>) is marked <strong>complete</strong>.</p>
+      <p>${escapeHtml(paymentNote)}</p>
+      <p><a href="${accountUrl}" style="color:#E5A93C;">View booking</a></p>
+    `,
+    template: {
+      key: "shoot_completed",
+      vars: {
+        name: opts.customerName,
+        bookingId: String(opts.bookingId),
+        eventDate: opts.eventDate,
+        packageName: opts.packageName,
+        remainingAmount: remaining.toLocaleString("en-LK"),
+        paymentNote,
+        accountUrl,
+      },
+    },
   };
 }
 
@@ -177,14 +260,26 @@ export function bookingCreatedEmail(opts: {
   return {
     to: "",
     subject: `Complete your deposit — booking #${opts.bookingId}`,
-    html: wrapEmail(`
+    html: `
       <p>Hi ${escapeHtml(opts.customerName)},</p>
       <p>Your booking request for <strong>${escapeHtml(opts.packageName)}</strong>
       on <strong>${escapeHtml(opts.eventDate)}</strong> is ready.</p>
       <p>Total: <strong>Rs. ${opts.totalAmount.toLocaleString("en-LK")}</strong><br/>
       Deposit due now: <strong>Rs. ${opts.depositAmount.toLocaleString("en-LK")}</strong></p>
       <p><a href="${payUrl}" style="display:inline-block;padding:12px 18px;background:#E5A93C;color:#0A0A0A;text-decoration:none;font-weight:600;">Pay deposit</a></p>
-    `),
+    `,
+    template: {
+      key: "booking_created_customer",
+      vars: {
+        name: opts.customerName,
+        bookingId: String(opts.bookingId),
+        eventDate: opts.eventDate,
+        packageName: opts.packageName,
+        depositAmount: opts.depositAmount.toLocaleString("en-LK"),
+        totalAmount: opts.totalAmount.toLocaleString("en-LK"),
+        payUrl,
+      },
+    },
   };
 }
 
@@ -201,7 +296,7 @@ export function bookingCreatedAdminEmail(opts: {
   return {
     to: "",
     subject: `New booking #${opts.bookingId} — deposit pending`,
-    html: wrapEmail(`
+    html: `
       <p>A new booking was created and is awaiting deposit.</p>
       <p>
         <strong>#${opts.bookingId}</strong> · ${escapeHtml(opts.packageName)}<br/>
@@ -211,7 +306,20 @@ export function bookingCreatedAdminEmail(opts: {
         Deposit Rs. ${opts.depositAmount.toLocaleString("en-LK")}
       </p>
       <p><a href="${adminUrl}" style="color:#E5A93C;">Open in Curator Panel</a></p>
-    `),
+    `,
+    template: {
+      key: "booking_created_admin",
+      vars: {
+        bookingId: String(opts.bookingId),
+        name: opts.customerName,
+        email: opts.customerEmail,
+        eventDate: opts.eventDate,
+        packageName: opts.packageName,
+        totalAmount: opts.totalAmount.toLocaleString("en-LK"),
+        depositAmount: opts.depositAmount.toLocaleString("en-LK"),
+        adminUrl,
+      },
+    },
   };
 }
 
@@ -225,13 +333,23 @@ export function bookingBalancePaidEmail(opts: {
   return {
     to: "",
     subject: `Payment complete — booking #${opts.bookingId}`,
-    html: wrapEmail(`
+    html: `
       <p>Hi ${escapeHtml(opts.customerName)},</p>
       <p>We received the remaining balance for booking <strong>#${opts.bookingId}</strong>
       on <strong>${escapeHtml(opts.eventDate)}</strong>.</p>
       <p>Package total paid: <strong>Rs. ${opts.totalAmount.toLocaleString("en-LK")}</strong></p>
       <p><a href="${accountUrl}" style="color:#E5A93C;">View booking / invoice</a></p>
-    `),
+    `,
+    template: {
+      key: "balance_paid",
+      vars: {
+        name: opts.customerName,
+        bookingId: String(opts.bookingId),
+        eventDate: opts.eventDate,
+        totalAmount: opts.totalAmount.toLocaleString("en-LK"),
+        accountUrl,
+      },
+    },
   };
 }
 
@@ -287,7 +405,7 @@ export function welcomeCustomerEmail(opts: {
   return {
     to: "",
     subject: "Welcome to Velvet Keepsake",
-    html: wrapEmail(`
+    html: `
       <p>Hi ${escapeHtml(opts.name)},</p>
       <p>Your account is ready. You can manage bookings, invoices, and wedding details anytime.</p>
       <p>
@@ -295,7 +413,11 @@ export function welcomeCustomerEmail(opts: {
         ·
         <a href="${accountUrl}" style="color:#E5A93C;">My account</a>
       </p>
-    `),
+    `,
+    template: {
+      key: "welcome",
+      vars: { name: opts.name, accountUrl, bookUrl },
+    },
   };
 }
 

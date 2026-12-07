@@ -1,5 +1,6 @@
 import AuthShell from "@/components/auth/AuthShell";
 import { getSingletonBlock } from "@/lib/data";
+import { googleOAuthConfigured } from "@/lib/env";
 
 export const metadata = { title: "Create account" };
 
@@ -18,6 +19,7 @@ export default async function RegisterPage({ searchParams }: Props) {
       mode="register"
       backgroundImage={image}
       nextPath={params.next ?? null}
+      googleOAuthEnabled={googleOAuthConfigured()}
     />
   );
 }

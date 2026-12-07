@@ -1,7 +1,5 @@
-import Link from "next/link";
-import PageHero from "@/components/home/PageHero";
 import SandboxDepositSync from "@/components/booking/SandboxDepositSync";
-import { CONTAINER } from "@/components/home/styles";
+import ConfirmationView from "@/components/booking/ConfirmationView";
 import { getCustomerSession } from "@/lib/customer-auth";
 import {
   getBookingById,
@@ -12,10 +10,6 @@ import { getPayHereMode } from "@/lib/payhere";
 import { redirect } from "next/navigation";
 
 export const metadata = { title: "Booking confirmation" };
-
-function formatLKR(value: number) {
-  return `Rs. ${value.toLocaleString("en-LK")}`;
-}
 
 export default async function ConfirmationPage({
   searchParams,
@@ -47,7 +41,9 @@ export default async function ConfirmationPage({
   const fullyPaid = !!booking && remaining <= 0 && paidTotal > 0;
   const depositDone =
     booking &&
-    (booking.status === "deposit_paid" || booking.status === "confirmed");
+    (booking.status === "deposit_paid" ||
+      booking.status === "confirmed" ||
+      booking.status === "completed");
 
   const needsSandboxSync =
     !!booking &&
@@ -55,105 +51,109 @@ export default async function ConfirmationPage({
     ((purpose === "deposit" && booking.status === "pending_payment") ||
       (purpose === "balance" &&
         remaining > 0 &&
-        (booking.status === "deposit_paid" || booking.status === "confirmed")));
+        (booking.status === "deposit_paid" ||
+          booking.status === "confirmed" ||
+          booking.status === "completed")));
+
+  if (!booking) {
+    return (
+      <ConfirmationView
+        title="Thank you"
+        copy="Your payment return was received. Open your bookings to see the latest status."
+        orderId={0}
+        packageName="Your booking"
+        eventDate=""
+        total={0}
+        paid={0}
+        remaining={0}
+        statusNote="Payment return received"
+        statusTone="muted"
+        primaryHref="/account/bookings"
+        primaryLabel="My bookings"
+      />
+    );
+  }
 
   const title = fullyPaid
-    ? "Payment complete"
+    ? "You’re all set"
     : purpose === "balance"
-      ? depositDone
+      ? remaining <= 0
         ? "Balance received"
         : "Thank you"
       : depositDone
         ? "Deposit received"
         : "Thank you";
 
-  const copy = booking
-    ? fullyPaid
-      ? "Your package is fully paid. Thank you."
-      : purpose === "balance" && remaining <= 0
-        ? "Your remaining balance is paid."
-        : purpose === "deposit" && depositDone
-          ? "Your order is in. We are waiting for photographer approval and will notify you by email."
-          : booking.status === "pending_payment" || needsSandboxSync
-            ? "Confirming your PayHere sandbox payment…"
-            : `Current status: ${booking.status.replaceAll("_", " ")}.`
-    : "Your payment return was received.";
+  const copy = fullyPaid
+    ? "Your package is fully paid. We’ll take it from here and keep you updated by email."
+    : purpose === "balance" && remaining <= 0
+      ? "Your remaining balance is paid. Thank you."
+      : purpose === "deposit" && depositDone
+        ? "Your order is in. We’re waiting for photographer approval and will email you next."
+        : booking.status === "pending_payment" || needsSandboxSync
+          ? "Confirming your PayHere sandbox payment…"
+          : `Current status: ${booking.status.replaceAll("_", " ")}.`;
+
+  const statusNote = fullyPaid
+    ? "Fully paid"
+    : booking.status === "deposit_paid"
+      ? "Waiting for photographer approval"
+      : booking.status === "confirmed"
+        ? "Confirmed — balance still due"
+        : booking.status === "completed"
+          ? remaining > 0
+            ? "Shoot complete — balance still due"
+            : "Shoot complete"
+          : booking.status === "pending_payment"
+            ? "Confirming payment"
+            : booking.status.replaceAll("_", " ");
+
+  const refinedTone =
+    fullyPaid
+      ? "green"
+      : booking.status === "deposit_paid"
+        ? "gold"
+        : booking.status === "confirmed" || booking.status === "completed"
+          ? "green"
+          : "muted";
+
+  const primaryHref =
+    booking.status === "pending_payment"
+      ? `/book/pay/${booking.id}`
+      : remaining > 0
+        ? `/book/pay-balance/${booking.id}`
+        : `/account/bookings/${booking.id}`;
+
+  const primaryLabel =
+    booking.status === "pending_payment"
+      ? "Retry deposit"
+      : remaining > 0
+        ? "Pay remaining"
+        : "View order";
 
   return (
-    <div className="bg-black text-white">
-      <PageHero eyebrow="Confirmation" title={title} copy={copy} />
-      <div className={`${CONTAINER} space-y-4 pb-24 text-sm`}>
-        {booking && needsSandboxSync && (
+    <ConfirmationView
+      title={title}
+      copy={copy}
+      orderId={booking.id}
+      packageName={booking.package_name || "Package"}
+      eventDate={booking.event_date}
+      total={booking.total_amount}
+      paid={paidTotal}
+      remaining={remaining}
+      statusNote={statusNote}
+      statusTone={refinedTone}
+      primaryHref={primaryHref}
+      primaryLabel={primaryLabel}
+      syncSlot={
+        needsSandboxSync ? (
           <SandboxDepositSync
             bookingId={booking.id}
             needsSync
             purpose={purpose}
           />
-        )}
-
-        {booking && (
-          <div className="space-y-3 border border-white/10 p-6">
-            <p className="text-[10px] tracking-[0.2em] uppercase text-[#E5A93C]">
-              Order #{booking.id}
-            </p>
-            <p className="font-display text-2xl">{booking.package_name}</p>
-            <p>Date: {booking.event_date}</p>
-            <div className="grid gap-2 border border-white/10 bg-white/[0.02] p-3 sm:grid-cols-3">
-              <p>
-                Package total
-                <br />
-                <span className="text-white">{formatLKR(booking.total_amount)}</span>
-              </p>
-              <p>
-                Paid
-                <br />
-                <span className="text-[#E5A93C]">{formatLKR(paidTotal)}</span>
-              </p>
-              <p>
-                Remaining
-                <br />
-                <span className="text-white">{formatLKR(remaining)}</span>
-              </p>
-            </div>
-            {booking.status === "deposit_paid" && remaining > 0 && (
-              <p className="text-[#E5A93C]">
-                Waiting for photographer approval
-              </p>
-            )}
-          </div>
-        )}
-        <div className="flex flex-wrap gap-4">
-          {booking &&
-            (booking.status === "pending_payment" ? (
-              <Link
-                href={`/book/pay/${booking.id}`}
-                className="bg-[#E5A93C] px-5 py-3 text-[11px] tracking-[0.2em] uppercase text-black"
-              >
-                Retry deposit
-              </Link>
-            ) : remaining > 0 ? (
-              <Link
-                href={`/book/pay-balance/${booking.id}`}
-                className="bg-[#E5A93C] px-5 py-3 text-[11px] tracking-[0.2em] uppercase text-black"
-              >
-                Pay remaining
-              </Link>
-            ) : (
-              <Link
-                href={`/account/bookings/${booking.id}`}
-                className="bg-[#E5A93C] px-5 py-3 text-[11px] tracking-[0.2em] uppercase text-black"
-              >
-                View order
-              </Link>
-            ))}
-          <Link
-            href="/account/bookings"
-            className="border border-white/20 px-5 py-3 text-[11px] tracking-[0.2em] uppercase"
-          >
-            My bookings
-          </Link>
-        </div>
-      </div>
-    </div>
+        ) : null
+      }
+    />
   );
 }

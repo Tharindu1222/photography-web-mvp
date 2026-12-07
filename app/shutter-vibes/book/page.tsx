@@ -1,5 +1,6 @@
 import BookWizard from "@/components/booking/BookWizard";
 import { CONTAINER } from "@/components/home/styles";
+import { getDepositPercent } from "@/lib/bookings";
 
 export const metadata = {
   title: { absolute: "Book · Shutter Vibes" },
@@ -12,7 +13,10 @@ export default async function ShutterBookPage({
 }: {
   searchParams: Promise<{ packageId?: string }>;
 }) {
-  const { packageId: raw } = await searchParams;
+  const [{ packageId: raw }, initialDepositPercent] = await Promise.all([
+    searchParams,
+    getDepositPercent(),
+  ]);
   const parsed = Number(raw);
   const initialPackageId =
     Number.isInteger(parsed) && parsed > 0 ? parsed : null;
@@ -33,12 +37,16 @@ export default async function ShutterBookPage({
           </h1>
           <p className="mt-4 max-w-2xl font-display text-xl leading-snug text-white/80">
             Same live calendar as Velvet Keepsake — pick an open day, choose a
-            session package, and pay a 30% deposit.
+            session package, and pay a {initialDepositPercent}% deposit.
           </p>
         </div>
       </section>
       <div className={`${CONTAINER} relative !pt-8 max-w-4xl pb-24 lg:!pt-10`}>
-        <BookWizard initialPackageId={initialPackageId} brand="shutter" />
+        <BookWizard
+          initialDepositPercent={initialDepositPercent}
+          initialPackageId={initialPackageId}
+          brand="shutter"
+        />
       </div>
     </div>
   );

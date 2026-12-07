@@ -66,6 +66,8 @@ export default async function BookingDetailPage({
         package_price: booking.package_price,
         total_amount: booking.total_amount,
         deposit_amount: booking.deposit_amount,
+        discount_label: booking.discount_label || "",
+        discount_amount: booking.discount_amount,
         addons_json: parseAddonsJson(booking.addons_json),
         paid_total: paidTotal,
         remaining,

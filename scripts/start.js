@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* eslint-disable @typescript-eslint/no-require-imports */
 /**
  * One-command production start for a fresh machine:  npm install && npm start
  *
@@ -20,6 +21,8 @@ const root = path.join(__dirname, "..");
 process.chdir(root);
 
 const { loadEnvFile, main: setupDb } = require("./setup-db");
+const { main: migrateProposalGaps } = require("./migrate-proposal-gaps");
+const { main: migrateBookingCompleted } = require("./migrate-booking-completed");
 const { main: seedContent } = require("./seed-content");
 
 const nextBin = path.join(root, "node_modules", "next", "dist", "bin", "next");
@@ -106,6 +109,8 @@ async function main() {
     console.log(`• Waiting for MySQL at ${host}:${port} ...`);
     await waitForPort(host, port, 30000);
     await setupDb();
+    await migrateProposalGaps();
+    await migrateBookingCompleted();
     await seedContent();
   }
 

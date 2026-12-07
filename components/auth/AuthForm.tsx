@@ -98,6 +98,29 @@ function ArrowIcon({ className }: { className?: string }) {
   );
 }
 
+function GoogleIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <path
+        fill="#4285F4"
+        d="M21.6 12.2c0-.7-.1-1.5-.2-2.2H12v4.3h5.4a4.6 4.6 0 0 1-2 3v2.8h3.5c2-1.9 3.2-4.6 3.2-7.9Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 22c2.9 0 5.3-1 7-2.6l-3.5-2.8c-1 .7-2.2 1.1-3.5 1.1-2.8 0-5.2-1.9-6-4.5H2.4V16A10 10 0 0 0 12 22Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M6 13.2A6 6 0 0 1 6 9.4V6.6H2.4a10 10 0 0 0 0 9.4L6 13.2Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 5.4c1.6 0 3 .5 4.1 1.6l3.1-3A10 10 0 0 0 2.4 6.6L6 9.4c.8-2.5 3.2-4 6-4Z"
+      />
+    </svg>
+  );
+}
+
 const fieldClass =
   "w-full rounded-lg border border-white/10 bg-black/55 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-[#E5A93C]/70";
 
@@ -109,10 +132,20 @@ type OtpState = {
   otpDelivery?: "email" | "sms" | "both" | "console";
 };
 
-export default function AuthForm({ mode }: { mode: Mode }) {
+export default function AuthForm({
+  mode,
+  googleOAuthEnabled = false,
+}: {
+  mode: Mode;
+  googleOAuthEnabled?: boolean;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = searchParams.get("next") || "/";
+  const googleError =
+    searchParams.get("error") === "google"
+      ? "Google sign-in could not be completed. Please try again."
+      : "";
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -383,6 +416,25 @@ export default function AuthForm({ mode }: { mode: Mode }) {
 
   return (
     <form onSubmit={onSubmitCredentials} className="w-full space-y-5">
+      {googleOAuthEnabled && (
+        <>
+          <a
+            href="/api/auth/google/start"
+            className="flex w-full items-center justify-center gap-3 rounded-lg border border-white/15 bg-white px-4 py-3 text-sm font-medium text-neutral-800 transition hover:bg-neutral-100"
+          >
+            <GoogleIcon className="h-5 w-5" />
+            Continue with Google
+          </a>
+          <div className="flex items-center gap-3" aria-hidden>
+            <span className="h-px flex-1 bg-white/10" />
+            <span className="text-[10px] tracking-[0.18em] uppercase text-white/35">
+              or
+            </span>
+            <span className="h-px flex-1 bg-white/10" />
+          </div>
+        </>
+      )}
+
       {mode === "register" && (
         <>
           <label className="block space-y-2">
@@ -478,9 +530,9 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         </div>
       )}
 
-      {error && (
+      {(error || googleError) && (
         <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-          {error}
+          {error || googleError}
         </p>
       )}
 

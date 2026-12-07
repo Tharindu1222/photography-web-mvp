@@ -41,6 +41,8 @@ export default function PackagesManager() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
   const [addingCategory, setAddingCategory] = useState(false);
+  const [depositPercent, setDepositPercent] = useState("30");
+  const [depositSaving, setDepositSaving] = useState(false);
 
   const packagesRef = useRef(packages);
   packagesRef.current = packages;
@@ -72,6 +74,18 @@ export default function PackagesManager() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    fetch("/api/admin/settings/deposit")
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(data?.error || "Could not load deposit percent.");
+        setDepositPercent(String(data.percent));
+      })
+      .catch((err) =>
+        flash(err instanceof Error ? err.message : "Could not load deposit percent.")
+      );
+  }, []);
 
   function flash(msg: string) {
     setStatus(msg);
@@ -136,6 +150,30 @@ export default function PackagesManager() {
     }
   }
 
+  async function saveDepositPercent() {
+    const percent = Number(depositPercent);
+    if (!Number.isFinite(percent) || percent < 1 || percent > 100) {
+      flash("Deposit percent must be between 1 and 100.");
+      return;
+    }
+    setDepositSaving(true);
+    try {
+      const res = await fetch("/api/admin/settings/deposit", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ percent }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Save failed");
+      setDepositPercent(String(data.percent));
+      flash("Deposit percent updated.");
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Could not save deposit percent.");
+    } finally {
+      setDepositSaving(false);
+    }
+  }
+
   async function remove(id: number) {
     if (!confirm("Delete this package?")) return;
     try {
@@ -186,6 +224,36 @@ export default function PackagesManager() {
           </button>
         </div>
       </div>
+
+      <section className="mb-10 border border-white/10 bg-[#141414] p-5">
+        <p className="text-[10px] tracking-[0.22em] uppercase text-[#E5A93C]">
+          Booking Settings
+        </p>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="block">
+            <span className="mb-2 block text-[10px] tracking-[0.2em] uppercase text-[#8E8E93]">
+              Advance deposit (%)
+            </span>
+            <input
+              type="number"
+              min="1"
+              max="100"
+              step="0.01"
+              value={depositPercent}
+              onChange={(e) => setDepositPercent(e.target.value)}
+              className="w-40 border border-white/10 bg-[#0A0A0A] px-4 py-2.5 text-sm outline-none focus:border-[#E5A93C]"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={saveDepositPercent}
+            disabled={depositSaving}
+            className="border border-[#E5A93C]/60 px-5 py-2.5 text-[10px] tracking-[0.2em] uppercase text-[#E5A93C] transition hover:bg-[#E5A93C]/10 disabled:opacity-40"
+          >
+            {depositSaving ? "Saving…" : "Save Deposit"}
+          </button>
+        </div>
+      </section>
 
       <AnimatePresence>
         {showForm && (

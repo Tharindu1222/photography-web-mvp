@@ -7,8 +7,9 @@ import { handleRouteError, jsonError } from "@/lib/api";
 import { readJsonBody } from "@/lib/schemas";
 
 const createSchema = z.object({
-  block_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   reason: z.string().trim().max(255).optional().default(""),
+  block_type: z.enum(["blocked", "tentative"]).optional().default("blocked"),
 });
 
 export async function GET(request: Request) {
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
 
     if (from && to) {
       const [rows] = await pool.query(
-        `SELECT id, block_date, reason, created_by_admin, created_at
+        `SELECT id, block_date, reason, created_by_admin, block_type, created_at
          FROM availability_blocks
          WHERE block_date BETWEEN :from AND :to
          ORDER BY block_date ASC`,
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
     }
 
     const [rows] = await pool.query(
-      `SELECT id, block_date, reason, created_by_admin, created_at
+      `SELECT id, block_date, reason, created_by_admin, block_type, created_at
        FROM availability_blocks ORDER BY block_date DESC LIMIT 365`
     );
     return NextResponse.json(
@@ -60,21 +61,24 @@ export async function POST(request: Request) {
     const body = createSchema.parse(await readJsonBody(request));
     const pool = getPool();
     const [result] = await pool.query(
-      `INSERT INTO availability_blocks (block_date, reason, created_by_admin)
-       VALUES (:block_date, :reason, :created_by_admin)`,
+      `INSERT INTO availability_blocks
+         (block_date, reason, created_by_admin, block_type)
+       VALUES (:block_date, :reason, :created_by_admin, :block_type)`,
       {
-        block_date: body.block_date,
+        block_date: body.date,
         reason: body.reason,
         created_by_admin: session.email,
+        block_type: body.block_type,
       }
     );
     const insert = result as { insertId: number };
     return NextResponse.json(
       {
         id: insert.insertId,
-        block_date: body.block_date,
+        block_date: body.date,
         reason: body.reason,
         created_by_admin: session.email,
+        block_type: body.block_type,
       },
       { status: 201 }
     );
